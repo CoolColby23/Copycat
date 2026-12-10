@@ -1,0 +1,186 @@
+/*
+ * Copycat design tokens
+ * ---------------------------------------------------------------
+ * Source of truth for color, type, spacing, radius, shadow, motion.
+ * Self-contained: system fonts only, no network requests.
+ *
+ * Use the semantic tokens (--cc-bg, --cc-text, --cc-accent, …) in UI.
+ * The raw palette (--cc-ink-900, --cc-tabby-500, …) is for brand art
+ * and for defining new semantic tokens. Dark mode follows the OS via
+ * prefers-color-scheme. Force a theme with data-theme="dark" or
+ * data-theme="light" on <html>; data-theme="dark" also works on any subtree.
+ *
+ * All text/background pairings listed in BRAND.md meet WCAG 2.2 AA.
+ */
+
+:root {
+  /* ---- Raw palette ------------------------------------------- */
+  /* Ink — deep aubergine-navy. Text, tiles, outlines. */
+  --cc-ink-950: #16131f;
+  --cc-ink-900: #1e1b2e;
+  --cc-ink-800: #2c2840;
+  --cc-ink-700: #3e3955;
+  --cc-ink-500: #5e5873;
+  --cc-ink-400: #6b6582;
+  --cc-ink-350: #8a84a0; /* toggle tracks, non-text UI (≥3:1 on cream and ink) */
+  --cc-ink-300: #a8a2bc;
+  --cc-ink-200: #d9d4e4;
+  --cc-ink-100: #ece8f2;
+
+  /* Tabby — the cat. Brand orange. */
+  --cc-tabby-300: #ff9566;
+  --cc-tabby-500: #ff7a45; /* hero fill; pair with Ink text, never white */
+  --cc-tabby-600: #e85d2a; /* large graphics / wordmark "cat" on light */
+  --cc-tabby-700: #b5401a; /* orange TEXT on light surfaces */
+  --cc-tabby-100: #ffe3d4;
+
+  /* Cream — paper. Light surfaces. */
+  --cc-cream-50: #fff8f0;
+  --cc-cream-100: #fbebdd;
+  --cc-cream-200: #f3dcc8;
+  --cc-white: #ffffff;
+
+  /* Supporting */
+  --cc-butter-400: #ffc94a; /* highlight, "copied!" flash */
+  --cc-mint-600: #11805b; /* success / active on light */
+  --cc-mint-300: #4fd1a1; /* success / active on dark */
+  --cc-berry-600: #c0304b; /* error on light */
+  --cc-berry-300: #ff8597; /* error on dark */
+
+  /* ---- Semantic: light (default) ----------------------------- */
+  --cc-bg: var(--cc-cream-50);
+  --cc-surface: var(--cc-white);
+  --cc-surface-sunken: var(--cc-cream-100);
+  --cc-border: var(--cc-cream-200);
+  --cc-border-strong: var(--cc-ink-300);
+  --cc-text: var(--cc-ink-900);
+  --cc-text-muted: var(--cc-ink-500);
+  --cc-text-inverse: var(--cc-cream-50);
+  --cc-accent: var(--cc-tabby-500); /* fills: toggles, primary buttons */
+  --cc-accent-hover: var(--cc-tabby-300);
+  --cc-on-accent: var(--cc-ink-900); /* text/icons on accent fills */
+  --cc-accent-text: var(--cc-tabby-700); /* links, orange text */
+  --cc-accent-soft: var(--cc-tabby-100);
+  --cc-success: var(--cc-mint-600);
+  --cc-danger: var(--cc-berry-600);
+  --cc-highlight: var(--cc-butter-400);
+  --cc-focus-ring: var(--cc-ink-900);
+  --cc-toggle-off: var(--cc-ink-350);
+
+  /* ---- Typography -------------------------------------------- */
+  --cc-font-display: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand",
+    "Segoe UI Variable Display", system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+  --cc-font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  --cc-font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas,
+    monospace;
+
+  --cc-text-xs: 0.6875rem; /* 11px — legal / captions only */
+  --cc-text-sm: 0.8125rem; /* 13px — popup body */
+  --cc-text-md: 0.9375rem; /* 15px — popup emphasis */
+  --cc-text-lg: 1.125rem; /* 18px — popup title */
+  --cc-text-xl: 1.5rem; /* 24px */
+  --cc-text-2xl: 2.25rem; /* 36px */
+  --cc-text-3xl: 3.5rem; /* 56px — web hero */
+
+  --cc-weight-regular: 400;
+  --cc-weight-medium: 500;
+  --cc-weight-bold: 700;
+  --cc-weight-black: 800;
+
+  --cc-leading-tight: 1.15;
+  --cc-leading-normal: 1.45;
+  --cc-tracking-display: -0.02em;
+  --cc-tracking-caps: 0.08em;
+
+  /* ---- Space (4px grid) -------------------------------------- */
+  --cc-space-1: 4px;
+  --cc-space-2: 8px;
+  --cc-space-3: 12px;
+  --cc-space-4: 16px;
+  --cc-space-5: 20px;
+  --cc-space-6: 24px;
+  --cc-space-8: 32px;
+  --cc-space-12: 48px;
+
+  /* ---- Radius ------------------------------------------------ */
+  --cc-radius-sm: 6px;
+  --cc-radius-md: 10px;
+  --cc-radius-lg: 16px;
+  --cc-radius-xl: 24px;
+  --cc-radius-pill: 999px;
+
+  /* ---- Elevation --------------------------------------------- */
+  --cc-shadow-sm: 0 1px 2px rgb(30 27 46 / 0.08);
+  --cc-shadow-md: 0 2px 4px rgb(30 27 46 / 0.06), 0 8px 24px rgb(30 27 46 / 0.08);
+  --cc-shadow-pop: 0 3px 0 var(--cc-ink-900); /* chunky "sticker" offset */
+
+  /* ---- Motion ------------------------------------------------ */
+  --cc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --cc-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --cc-duration-fast: 120ms;
+  --cc-duration-base: 200ms;
+  --cc-duration-slow: 360ms;
+
+  /* ---- Popup layout ------------------------------------------ */
+  --cc-popup-width: 340px;
+  --cc-popup-padding: var(--cc-space-4);
+  --cc-hit-target: 32px;
+
+  color-scheme: light dark;
+}
+
+/* ---- Semantic: dark ------------------------------------------ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cc-bg: var(--cc-ink-950);
+    --cc-surface: var(--cc-ink-900);
+    --cc-surface-sunken: var(--cc-ink-800);
+    --cc-border: var(--cc-ink-700);
+    --cc-border-strong: var(--cc-ink-500);
+    --cc-text: #f2edf7;
+    --cc-text-muted: #a8a2bc;
+    --cc-text-inverse: var(--cc-ink-900);
+    --cc-accent: var(--cc-tabby-500);
+    --cc-accent-hover: var(--cc-tabby-300);
+    --cc-on-accent: var(--cc-ink-900);
+    --cc-accent-text: var(--cc-tabby-300);
+    --cc-accent-soft: #3a2621;
+    --cc-success: var(--cc-mint-300);
+    --cc-danger: var(--cc-berry-300);
+    --cc-focus-ring: var(--cc-cream-50);
+    --cc-toggle-off: var(--cc-ink-350);
+    --cc-shadow-pop: 0 3px 0 #000;
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --cc-bg: var(--cc-ink-950);
+  --cc-surface: var(--cc-ink-900);
+  --cc-surface-sunken: var(--cc-ink-800);
+  --cc-border: var(--cc-ink-700);
+  --cc-border-strong: var(--cc-ink-500);
+  --cc-text: #f2edf7;
+  --cc-text-muted: #a8a2bc;
+  --cc-text-inverse: var(--cc-ink-900);
+  --cc-accent: var(--cc-tabby-500);
+  --cc-accent-hover: var(--cc-tabby-300);
+  --cc-on-accent: var(--cc-ink-900);
+  --cc-accent-text: var(--cc-tabby-300);
+  --cc-accent-soft: #3a2621;
+  --cc-success: var(--cc-mint-300);
+  --cc-danger: var(--cc-berry-300);
+  --cc-focus-ring: var(--cc-cream-50);
+  --cc-toggle-off: var(--cc-ink-350);
+  --cc-shadow-pop: 0 3px 0 #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --cc-duration-fast: 0ms;
+    --cc-duration-base: 0ms;
+    --cc-duration-slow: 0ms;
+  }
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copycat: copy and paste, back where it belongs</title>
+  <meta name="description" content="A small, local-only Chrome extension that restores copy, paste, text selection and right-click on websites that block them.">
+  <!-- The GitHub repository whose latest release this page links to (owner/name). -->
+  <meta name="copycat-repo" content="OWNER/Copycat">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="styles.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a href="/" class="brand" aria-label="Copycat home">
+      <img class="logo logo-light" src="assets/copycat-lockup.svg" alt="Copycat" width="176" height="40">
+      <img class="logo logo-dark" src="assets/copycat-lockup-reversed.svg" alt="" width="176" height="40">
+    </a>
+    <a class="nav-link" data-repo-link href="#">GitHub</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <img class="mark logo-light" src="assets/copycat-mark.svg" alt="" width="96" height="96">
+      <img class="mark logo-dark" src="assets/copycat-mark-reversed.svg" alt="" width="96" height="96">
+      <h1>Copy and paste, back where it belongs.</h1>
+      <p class="lede">Copycat is a small Chrome extension that puts copy, paste, text selection and right-click back on sites that block them. One switch per site. Nothing leaves your browser.</p>
+
+      <div class="download" aria-live="polite">
+        <a class="btn" id="download-btn" href="#" aria-disabled="true">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="download-label">Finding the latest version…</span>
+        </a>
+        <p class="meta" id="release-meta">&nbsp;</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="install-h">
+      <h2 id="install-h">Install in Chrome</h2>
+      <ol class="steps">
+        <li>Download the zip above and unzip it.</li>
+        <li>Open <code>chrome://extensions</code>.</li>
+        <li>Turn on <strong>Developer mode</strong> (top-right corner).</li>
+        <li>Click <strong>Load unpacked</strong> and pick the unzipped <strong>Copycat</strong> folder (the one with <code>manifest.json</code> in it).</li>
+        <li>Pin Copycat from the puzzle-piece menu, then reload any tabs that were already open.</li>
+      </ol>
+      <p class="note">Keep the folder somewhere permanent. Chrome loads the extension from that spot.</p>
+      <p class="note"><strong>Updating?</strong> Replace the old folder's files with the new ones, then click the reload icon on Copycat's card in <code>chrome://extensions</code>. Your settings are kept.</p>
+    </section>
+
+    <section class="features" aria-label="What Copycat does">
+      <div class="feature">
+        <h3>Per-site switches</h3>
+        <p>Turn copy, selection, right-click and paste on or off everywhere, or just for this site.</p>
+      </div>
+      <div class="feature">
+        <h3>Works in code editors</h3>
+        <p>Paste into Ace, CodeMirror 5 and Monaco through the editor itself, so undo still works.</p>
+      </div>
+      <div class="feature">
+        <h3>Local only</h3>
+        <p>No account, no analytics, no servers. Your settings stay in your browser.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Copycat is free and open source.</span>
+    <a data-repo-link data-path="/releases" href="#">All releases</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,85 @@
+name: Release extension
+
+# Edit "version" in extension/manifest.json (or run `npm run release:bump -- x.y.z`)
+# and add a matching "## [x.y.z]" section to CHANGELOG.md.
+# - On pull requests, the check job confirms the release would build.
+# - On main, if that version has no GitHub release yet, it zips the extension
+#   folder and publishes release vX.Y.Z with install steps and the changelog.
+on:
+  push:
+    branches: [main]
+    paths:
+      - extension/manifest.json
+  pull_request:
+    paths:
+      - extension/**
+      - CHANGELOG.md
+      - scripts/build-release.cjs
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unit tests
+        run: npm test
+      - name: Changelog has notes for this version
+        run: npm run release:check
+      - name: Zip builds
+        run: npm run release:build
+
+  release:
+    needs: check
+    # Publish only from main (pushes and manual runs), never from pull requests.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read version
+        id: version
+        run: echo "version=$(node -p "require('./extension/manifest.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+            echo "Release v${{ steps.version.outputs.version }} already exists; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build zip and notes
+        if: steps.check.outputs.exists == 'false'
+        id: build
+        run: node scripts/build-release.cjs
+
+      - name: Publish release
+        if: steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.build.outputs.version }}" \
+            "${{ steps.build.outputs.zip }}" \
+            --target "${{ github.sha }}" \
+            --title "Copycat v${{ steps.build.outputs.version }}" \
+            --notes-file dist/release-notes.md \
+            --latest

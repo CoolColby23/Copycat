@@ -1,0 +1,25 @@
+{
+  "name": "copycat-extension",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "release:build": "node scripts/build-release.cjs",
+    "release:check": "node scripts/build-release.cjs --check",
+    "release:bump": "node scripts/bump-version.cjs",
+    "test:browser": "node tests/browser.cjs && node tests/editor.cjs && node tests/features.cjs && node tests/typing.cjs && node tests/typing-editors.cjs"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@playwright/test": "^1.64.1",
+    "ace-builds": "^1.45.2",
+    "codemirror": "^5.65.21",
+    "esbuild": "^0.24.2",
+    "monaco-editor": "^0.52.2"
+  }
+}
