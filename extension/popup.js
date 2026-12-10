@@ -1,0 +1,205 @@
+'use strict';
+const { normalize, effective, setRule, supportedUrl, speedLabel, estimate, applyTheme, SPEEDS, FEATURES } = CopycatSettings;
+const $ = id => document.getElementById(id);
+let tab;
+let host;
+let settings = normalize();
+let scope = 'global';
+let typingState = { state: 'idle' };
+let snippets = [];
+const KIND_LABEL = { copy: 'copy', select: 'select', menu: 'right-click', paste: 'paste', editor: 'editor paste', autofill: 'autofill field' };
+
+try { $('version').textContent = `v${chrome.runtime.getManifest().version}`; } catch { /* test page */ }
+for (const cps of SPEEDS) $('speed').append(new Option(speedLabel(cps), cps));
+
+function display() {
+  applyTheme(settings.theme);
+  if (!host) return;
+  const rules = effective(settings, host);
+  const own = settings.sites[host];
+  $('enabled').checked = rules.enabled;
+  $('state').textContent = rules.enabled ? 'Copycat is on' : 'Copycat is off';
+  const inherited = rules.from.enabled && rules.from.enabled !== host ? ` Rule from ${rules.from.enabled}.` : '';
+  if (!$('status').dataset.locked) $('status').textContent = (rules.enabled ? 'Native shortcuts, a little more freedom.' : 'This site uses its original behavior.') + inherited;
+  for (const key of FEATURES) {
+    $(key).checked = scope === 'site' ? rules[key] : settings[key];
+    $(key).closest('.control').classList.toggle('custom', scope === 'global' && rules.from[key] !== undefined);
+    $(key).closest('.control').classList.toggle('muted', !rules.enabled);
+  }
+  const hasOverrides = typeof own === 'object';
+  $('reset-site').hidden = !hasOverrides;
+  $('scope-hint').textContent = scope === 'site'
+    ? `Changes apply only to ${host}.`
+    : hasOverrides ? 'This site has its own rules (marked •). Others follow these.' : 'Changes apply on every site without its own rule.';
+  $('speed').value = settings.typing.cps;
+  updateMeta();
+  renderSnippets();
+}
+function updateMeta() {
+  const count = [...$('type-text').value].length;
+  const time = estimate(count, settings.typing.cps);
+  $('type-meta').textContent = `${count.toLocaleString('en-US')} / 20,000 characters${time ? ` · ${time}` : ''}${settings.typing.countdown ? ` · ${settings.typing.countdown}s countdown` : ''}`;
+  $('type-start').textContent = settings.typing.countdown ? `Start in ${settings.typing.countdown} seconds` : 'Start now';
+}
+async function save(changes) {
+  try {
+    await chrome.storage.local.set({ version: 2, ...changes });
+    Object.assign(settings, changes);
+    display();
+    $('error').textContent = '';
+  } catch (error) { $('error').textContent = `Could not save settings: ${error.message}`; }
+}
+async function loadStats() {
+  try {
+    const info = await chrome.tabs.sendMessage(tab.id, { type: 'copycat-stats' }, { frameId: 0 });
+    if (!info) throw Error('no response');
+    const parts = Object.entries(info.stats).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${KIND_LABEL[k]}`);
+    const lines = [];
+    const b = info.blockers || {};
+    const found = Object.entries(b.listeners || {}).map(([k, n]) => `${n} ${KIND_LABEL[k]}`);
+    if (b.inline) found.push(`${b.inline} inline handler${b.inline === 1 ? '' : 's'}`);
+    if (b.css) found.push(`${b.css} no-select style${b.css === 1 ? '' : 's'}`);
+    if (b.autocomplete) found.push(`${b.autocomplete} autocomplete-off field${b.autocomplete === 1 ? '' : 's'}`);
+    lines.push(found.length ? `Restrictions found: ${found.join(' · ')}.` : 'No copy restrictions detected on this page.');
+    if (parts.length) lines.push(`Shielded: ${parts.join(' · ')}.`);
+    if (info.editors.length) lines.push(`Editor: ${info.editors.join(', ')} (paste adapter on).`);
+    $('details').textContent = lines.join(' ');
+    $('details').hidden = false;
+  } catch {
+    // The content script is missing when the tab loaded before install/update.
+    $('details').textContent = 'Copycat is not running in this tab yet. Reload the page to activate it.';
+    $('details').hidden = false;
+    $('details').classList.add('warn');
+    $('reload').classList.add('attention');
+  }
+}
+async function init() {
+  try {
+    settings = normalize(await chrome.storage.local.get(null));
+    applyTheme(settings.theme);
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const url = supportedUrl(tab?.url);
+    $('speed').disabled = false;
+    if (!url) {
+      $('site').textContent = 'A little out of reach';
+      $('status').textContent = 'Open a regular website. Chrome protects internal pages and its extension store.';
+      $('status').dataset.locked = '1';
+      updateMeta();
+      return;
+    }
+    host = url.hostname;
+    $('site').textContent = host;
+    display();
+    for (const id of ['enabled', ...FEATURES, 'reload', 'pick', 'type-start']) $(id).disabled = false;
+    loadStats();
+  } catch (error) { $('error').textContent = `Could not load this page: ${error.message}`; }
+}
+
+$('enabled').addEventListener('change', () => save({ sites: setRule(settings, host, 'enabled', $('enabled').checked) }));
+for (const key of FEATURES) {
+  $(key).addEventListener('change', () => {
+    if (scope === 'site') {
+      const value = $(key).checked;
+      // Store only differences from the global switch to keep rules tidy.
+      save({ sites: setRule(settings, host, key, value === settings[key] ? undefined : value) });
+    } else save({ [key]: $(key).checked });
+  });
+}
+for (const radio of document.querySelectorAll('input[name="scope"]')) {
+  radio.addEventListener('change', () => { scope = radio.value; display(); });
+}
+$('reset-site').addEventListener('click', () => {
+  const rule = settings.sites[host];
+  const sites = { ...settings.sites };
+  if (typeof rule === 'object' && typeof rule.enabled === 'boolean') sites[host] = rule.enabled; else delete sites[host];
+  save({ sites });
+});
+$('speed').addEventListener('change', () => save({ typing: { ...settings.typing, cps: Number($('speed').value) } }));
+$('options').addEventListener('click', () => chrome.runtime.openOptionsPage?.());
+$('reload').addEventListener('click', async () => {
+  try { await chrome.tabs.reload(tab.id); window.close(); }
+  catch (error) { $('error').textContent = error.message; }
+});
+$('type-text').addEventListener('input', () => { updateMeta(); $('snippet-save').disabled = !$('type-text').value.trim(); });
+$('pick').addEventListener('click', async () => {
+  try { await chrome.tabs.sendMessage(tab.id, { type: 'start-picker' }, { frameId: 0 }); window.close(); }
+  catch { $('error').textContent = 'Reload the page first, then try the picker again.'; }
+});
+
+// ---- Snippets: chrome.storage.session lives in memory and clears when the
+// browser closes. Nothing is written to disk or exported.
+const session = chrome.storage?.session;
+function renderSnippets() {
+  $('snippets-box').hidden = !settings.snippets || !session;
+  const list = $('snippets');
+  list.replaceChildren();
+  if (!snippets.length) {
+    const none = document.createElement('li'); none.className = 'none'; none.textContent = 'Saved text appears here.'; list.append(none);
+  }
+  snippets.forEach((text, index) => {
+    const item = document.createElement('li');
+    const use = document.createElement('button');
+    use.textContent = text.split('\n')[0].slice(0, 40) || '(blank line)';
+    use.title = text.slice(0, 300);
+    use.addEventListener('click', () => { $('type-text').value = text; updateMeta(); $('type-text').focus(); });
+    const remove = document.createElement('button');
+    remove.className = 'remove'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete snippet ${index + 1}`);
+    remove.addEventListener('click', async () => { snippets.splice(index, 1); await session.set({ snippets }); renderSnippets(); });
+    item.append(use, remove);
+    list.append(item);
+  });
+}
+$('snippet-save').addEventListener('click', async () => {
+  const text = $('type-text').value;
+  if (!text.trim()) return;
+  snippets = [text, ...snippets.filter(item => item !== text)].slice(0, 8);
+  await session.set({ snippets });
+  renderSnippets();
+});
+session?.get({ snippets: [] }).then(value => { snippets = Array.isArray(value.snippets) ? value.snippets : []; renderSnippets(); }, () => {});
+$('type-text').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !$('type-start').disabled) { event.preventDefault(); $('type-start').click(); }
+});
+
+function showTyping(progress) {
+  if (!progress) return;
+  typingState = progress;
+  const running = ['countdown', 'typing'].includes(progress.state);
+  $('type-start').disabled = !host || running;
+  $('type-stop').disabled = !running;
+  if (progress.state !== 'idle') {
+    let message = progress.message;
+    if (progress.state === 'typing' && progress.cps) message += ` ${progress.eta}s left.`;
+    if (progress.state === 'typing' && progress.editor) message += ` ${progress.editor} exact mode.`;
+    $('type-status').textContent = message;
+  }
+  $('progress').hidden = !(running || progress.state === 'done') || !progress.total;
+  $('progress-bar').style.width = `${progress.total ? Math.round(progress.sent / progress.total * 100) : 0}%`;
+}
+$('type-start').addEventListener('click', async () => {
+  $('type-start').disabled = true;
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'typing-start', tabId: tab.id, text: $('type-text').value });
+    if (!result?.ok) throw Error(result?.message || 'Could not start typing.');
+    $('type-text').value = '';
+    window.close();
+  } catch (error) { $('type-status').textContent = error.message; $('type-start').disabled = !host; }
+});
+$('type-stop').addEventListener('click', async () => {
+  showTyping(await chrome.runtime.sendMessage({ type: 'typing-stop' }));
+});
+// Live progress over a port; falls back to a single status request.
+try {
+  const port = chrome.runtime.connect({ name: 'typing' });
+  port.onMessage.addListener(showTyping);
+} catch {
+  chrome.runtime.sendMessage({ type: 'typing-status' }).then(showTyping, () => {});
+}
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area !== 'local') return;
+  const next = { ...settings };
+  for (const [key, change] of Object.entries(changes)) next[key] = change.newValue;
+  settings = normalize(next);
+  display();
+});
+init();

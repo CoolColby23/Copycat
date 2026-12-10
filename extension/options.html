@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Copycat settings</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="options.css"></head>
+<body>
+<header><img src="icons/icon-48.png" width="44" height="44" alt=""><div><h1>Copycat settings</h1><p>Everything stays on this device.</p></div><span class="saved" id="saved" role="status"></span></header>
+<main>
+<section><h2>Everywhere</h2><p class="lede">Defaults for every site without its own rule.</p>
+  <label class="control"><span><strong>Copy &amp; cut</strong><small>Clipboard events and Cmd/Ctrl+C, X</small></span><input id="copy" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Select text</strong><small>Highlighting, dragging and select-all; overrides user-select CSS</small></span><input id="select" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Right-click</strong><small>Bring back the context menu</small></span><input id="menu" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Paste</strong><small>Paste events, Cmd/Ctrl+V and Ace, CodeMirror 5 &amp; 6 and Monaco editors</small></span><input id="paste" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Autofill</strong><small>Remove autocomplete="off" so Chrome and password managers can fill forms. Off by default.</small></span><input id="autofill" type="checkbox" role="switch"></label>
+</section>
+
+<section><h2>Site rules</h2><p class="lede">A rule on <code>example.com</code> also covers <code>www.example.com</code> and other subdomains. A more specific rule wins.</p>
+  <form id="add-rule" class="add-rule"><input id="rule-host" type="text" placeholder="example.com" aria-label="Domain" autocomplete="off" spellcheck="false"><select id="rule-state" aria-label="Rule"><option value="off">Off</option><option value="on">On</option></select><button>Add rule</button></form>
+  <p class="error" id="rule-error" role="alert"></p>
+  <ul id="rules" class="rules"></ul>
+  <p class="empty" id="no-rules">No site rules yet. Turn Copycat off from the toolbar popup or add one above.</p>
+</section>
+
+<section><h2>Type into page</h2>
+  <label class="control"><span><strong>Speed</strong><small>Higher speeds send several characters per step</small></span><select id="cps"></select></label>
+  <label class="control"><span><strong>Countdown</strong><small>Time to click the destination field after starting</small></span><select id="countdown"><option value="0">None</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
+  <label class="control"><span><strong>Snippets</strong><small>Save typing text in the popup for reuse. Kept in memory only and cleared when Chrome closes.</small></span><input id="snippets" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Exact typing in code editors</strong><small>Pauses auto-indent and auto-closing brackets in Ace, CodeMirror 5 and Monaco while typing, then restores them. CodeMirror 6 receives text through its own API.</small></span><input id="exact" type="checkbox" role="switch"></label>
+</section>
+
+<section><h2>Appearance &amp; shortcuts</h2>
+  <label class="control"><span><strong>Theme</strong><small>Popup and settings page</small></span><select id="theme"><option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <div class="control"><span><strong>Keyboard shortcuts</strong><small>Toggle the current site (Alt+Shift+K) and stop typing (Cmd/Ctrl+Shift+Y). Right-click a page for copy tools.</small></span><button id="shortcuts" class="secondary">Customize</button></div>
+</section>
+
+<section><h2>Backup</h2><p class="lede">Settings and site rules as a JSON file. Typed text is never stored, so it is never exported.</p>
+  <div class="buttons"><button id="export" class="secondary">Export</button><label class="button secondary">Import<input id="import" type="file" accept="application/json,.json" hidden></label><button id="reset" class="danger">Reset everything</button></div>
+  <p class="error" id="backup-error" role="alert"></p>
+</section>
+</main>
+<footer><a href="welcome.html">Welcome guide</a> · Copycat <span id="version"></span> · No analytics, accounts or network requests.</footer>
+<script src="settings.js"></script><script src="options.js"></script></body></html>

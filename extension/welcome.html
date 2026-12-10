@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Welcome to Copycat</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="options.css"><link rel="stylesheet" href="welcome.css"></head>
+<body>
+<header><img src="icons/icon-128.png" width="64" height="64" alt=""><div><h1>Copycat is ready</h1><p>Copy, select, right-click and paste on sites that block them.</p></div></header>
+<main>
+<section class="steps"><h2>Three things to do first</h2>
+  <ol>
+    <li><strong>Pin Copycat.</strong> Open Chrome's puzzle-piece Extensions menu and click the pin next to Copycat, so its switches are one click away.</li>
+    <li><strong>Reload tabs you already had open.</strong> Copycat starts in pages loaded after it was installed. If the popup says "not running in this tab yet", press its <em>Reload page</em> button.</li>
+    <li><strong>Just use your shortcuts.</strong> Cmd/Ctrl+C, X, V, A and right-click work as usual. Nothing else to learn.</li>
+  </ol>
+</section>
+
+<section id="whats-new"><h2>New in version 2</h2>
+  <ul class="features">
+    <li><strong>Per-site control</strong><span>Separate copy, select, right-click, paste and autofill switches, everywhere or for one site. Rules on a domain cover its subdomains.</span></li>
+    <li><strong>Right-click tools</strong><span><em>Copy as plain text</em> strips formatting and invisible characters. <em>Copy text from here</em> grabs text under the cursor, even behind overlays. <em>Pick text to copy…</em> lets you click any block.</span></li>
+    <li><strong>More editors</strong><span>Paste works in Ace, CodeMirror 5, CodeMirror 6 and Monaco.</span></li>
+    <li><strong>Better typing</strong><span>Choose a speed and countdown, save snippets for this browser session, and type into embedded frames. Exact mode keeps code editors from re-indenting your text.</span></li>
+    <li><strong>See what's going on</strong><span>The popup lists the restrictions it found on the page and what it shielded. The toolbar icon turns grey where Copycat is off.</span></li>
+  </ul>
+</section>
+
+<section><h2>About "Type into page"</h2>
+  <p class="lede">Typing uses Chrome's debugging interface to send real text input, so Chrome shows a <em>"Copycat started debugging this browser"</em> banner while it runs. That is expected; it disappears when typing ends. Press Escape or Cmd/Ctrl+Shift+Y to stop at any time. Your text stays in memory and is never sent anywhere.</p>
+</section>
+
+<section><h2>Shortcuts</h2>
+  <div class="control"><span><strong>Alt+Shift+K</strong><small>Turn Copycat on or off for the current site</small></span></div>
+  <div class="control"><span><strong>Cmd/Ctrl+Shift+Y</strong><small>Stop typing</small></span></div>
+  <div class="control"><span><strong>Cmd/Ctrl+Enter</strong><small>Start typing from the popup's text box</small></span></div>
+  <div class="buttons"><button id="settings">Open settings</button><button id="shortcuts" class="secondary">Customize shortcuts</button></div>
+</section>
+</main>
+<footer>Local only. No analytics, accounts or network requests.</footer>
+<script src="settings.js"></script><script src="welcome.js"></script></body></html>

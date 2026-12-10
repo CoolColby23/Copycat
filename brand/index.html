@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copycat — Brand board</title>
+<link rel="icon" href="icons/icon-32.png">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--cc-cream-50); }
+  body {
+    margin: 0; color: var(--cc-ink-900); font: 15px/1.5 var(--cc-font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { font-family: var(--cc-font-display); letter-spacing: var(--cc-tracking-display); line-height: var(--cc-leading-tight); margin: 0; }
+  p { margin: 0; }
+  code, .mono { font-family: var(--cc-font-mono); font-size: .86em; }
+  a { color: var(--cc-tabby-700); }
+  :focus-visible { outline: 2px solid var(--cc-focus-ring); outline-offset: 2px; }
+
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: var(--cc-tracking-caps); text-transform: uppercase; color: var(--cc-ink-500); }
+  section { padding: 72px 0; border-top: 1.5px dashed var(--cc-cream-200); }
+  .sec-head { display: grid; grid-template-columns: 220px 1fr; gap: 32px; margin-bottom: 36px; align-items: baseline; }
+  .sec-head h2 { font-size: 36px; font-weight: 800; }
+  .sec-head p { color: var(--cc-ink-500); max-width: 60ch; }
+  .num { font-family: var(--cc-font-mono); color: var(--cc-tabby-700); font-size: 13px; display: block; margin-bottom: 6px; }
+
+  /* Hero */
+  .hero { background: var(--cc-ink-900); color: var(--cc-cream-50); overflow: hidden; position: relative; }
+  .hero .wrap { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; padding-top: 64px; padding-bottom: 72px; }
+  .hero .eyebrow { color: var(--cc-ink-300); }
+  .hero h1 { font-size: clamp(40px, 6vw, 72px); font-weight: 800; margin: 18px 0 16px; }
+  .hero h1 em { font-style: normal; color: var(--cc-tabby-500); }
+  .hero p.lede { font-size: 18px; color: #d9d4e4; max-width: 46ch; }
+  .hero .lockup { width: min(380px, 100%); display: block; }
+  .hero-art { position: relative; justify-self: center; }
+  .hero-art img { width: min(340px, 80vw); display: block; filter: drop-shadow(0 24px 40px rgb(0 0 0 / .35)); transform: rotate(-4deg); }
+  .hero-art .sticker {
+    position: absolute; right: -6px; bottom: 26px; background: var(--cc-butter-400); color: var(--cc-ink-900);
+    font: 800 15px var(--cc-font-display); padding: 8px 14px; border-radius: 999px; transform: rotate(6deg);
+    box-shadow: 0 3px 0 #000;
+  }
+  .meta { display: flex; gap: 28px; margin-top: 36px; flex-wrap: wrap; }
+  .meta div { font-size: 13px; color: var(--cc-ink-300); }
+  .meta b { display: block; color: var(--cc-cream-50); font: 700 15px var(--cc-font-display); }
+
+  /* Cards */
+  .grid { display: grid; gap: 20px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: #fff; border: 1.5px solid var(--cc-cream-200); border-radius: var(--cc-radius-lg); padding: 24px; }
+  .card.ink { background: var(--cc-ink-900); border-color: var(--cc-ink-900); color: var(--cc-cream-50); }
+  .card.tabby { background: var(--cc-tabby-500); border-color: var(--cc-tabby-500); }
+  .card.cream { background: var(--cc-cream-100); }
+  .card .cap { margin-top: 16px; font-size: 13px; color: var(--cc-ink-500); display: flex; justify-content: space-between; gap: 8px; }
+  .card.ink .cap { color: var(--cc-ink-300); }
+  .card.tabby .cap { color: var(--cc-ink-900); }
+  .stage { min-height: 170px; display: grid; place-items: center; }
+
+  /* Concept */
+  .concept { display: grid; grid-template-columns: repeat(3, 1fr) ; gap: 20px; align-items: stretch; }
+  .concept .card { text-align: center; }
+  .concept svg { width: 120px; height: 120px; }
+  .concept h3 { font-size: 18px; margin-top: 12px; }
+  .concept p { font-size: 13px; color: var(--cc-ink-500); margin-top: 4px; }
+
+  /* Icons */
+  .icon-row { display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap; }
+  .icon-row figure { margin: 0; text-align: center; }
+  .icon-row figcaption { font: 12px var(--cc-font-mono); color: var(--cc-ink-500); margin-top: 8px; }
+  .toolbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; }
+  .toolbar .omni { flex: 1; height: 28px; border-radius: 14px; }
+  .toolbar.light { background: #dee1e6; } .toolbar.light .omni { background: #fff; }
+  .toolbar.dark { background: #35363a; } .toolbar.dark .omni { background: #202124; }
+  .toolbar .slot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; }
+  .toolbar .dot { width: 16px; height: 16px; border-radius: 50%; background: #9aa0a6; opacity: .6; }
+  .pixel { image-rendering: pixelated; }
+
+  /* Palette */
+  .swatches { display: grid; grid-template-columns: 2fr 2fr 2fr; gap: 20px; }
+  .sw { border-radius: var(--cc-radius-lg); overflow: hidden; border: 1.5px solid var(--cc-cream-200); background: #fff; }
+  .sw .chip { height: 150px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; }
+  .sw .chip b { font: 800 24px var(--cc-font-display); }
+  .sw .chip span { font: 12px var(--cc-font-mono); }
+  .sw .info { padding: 14px 18px; font-size: 13px; color: var(--cc-ink-500); }
+  .ramp { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-top: 20px; }
+  .ramp div { border-radius: var(--cc-radius-md); padding: 12px; height: 92px; display: flex; flex-direction: column; justify-content: flex-end; font: 11px/1.35 var(--cc-font-mono); border: 1px solid rgb(30 27 46 / .08); }
+  .ramp div b { font: 700 12px var(--cc-font-body); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--cc-cream-200); }
+  th { font-size: 11px; letter-spacing: var(--cc-tracking-caps); text-transform: uppercase; color: var(--cc-ink-500); }
+  .pair { display: inline-flex; align-items: center; justify-content: center; min-width: 120px; padding: 4px 10px; border-radius: 6px; font-weight: 700; }
+  .pass { color: var(--cc-mint-600); font-weight: 700; }
+  .fail { color: var(--cc-berry-600); font-weight: 700; }
+
+  /* Type */
+  .type-specimen { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+  .big-aa { font: 800 128px/1 var(--cc-font-display); letter-spacing: -.04em; }
+  .big-aa span { color: var(--cc-tabby-500); }
+  .scale > div { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--cc-cream-200); }
+  .scale code { width: 120px; flex: none; color: var(--cc-ink-500); }
+
+  /* Popup mockups */
+  .popups { display: flex; gap: 32px; flex-wrap: wrap; justify-content: center; align-items: flex-start; padding: 36px; border-radius: var(--cc-radius-xl);
+    background: repeating-linear-gradient(45deg, var(--cc-cream-100) 0 12px, var(--cc-cream-50) 12px 24px); }
+  .popup {
+    width: var(--cc-popup-width); background: var(--cc-bg); color: var(--cc-text); border-radius: 12px; overflow: hidden;
+    font: 13px/1.45 var(--cc-font-body); box-shadow: 0 1px 0 rgb(0 0 0 / .04), 0 18px 50px rgb(30 27 46 / .22);
+    border: 1px solid var(--cc-border);
+  }
+  .popup .p-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; height: 52px; }
+  .popup .p-head img { width: 26px; height: 26px; }
+  .popup .p-head h3 { font-size: 18px; font-weight: 800; flex: 1; }
+  .icon-btn { width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--cc-text-muted); display: grid; place-items: center; cursor: pointer; }
+  .icon-btn:hover { background: var(--cc-surface-sunken); color: var(--cc-text); }
+  .p-body { padding: 0 16px 16px; display: grid; gap: 12px; }
+  .site { background: var(--cc-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); padding: 14px 14px 12px; }
+  .site .host { font: 13px var(--cc-font-mono); margin-top: 2px; color: var(--cc-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site .row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .site .status { font: 800 15px var(--cc-font-display); display: flex; align-items: center; gap: 8px; }
+  .site .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--cc-toggle-off); }
+  .site.on .status i { background: var(--cc-success); }
+  .site .help { color: var(--cc-text-muted); margin-top: 4px; }
+  .popup .eyebrow { color: var(--cc-text-muted); }
+
+  .switch { position: relative; width: 44px; height: 26px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
+    background: var(--cc-toggle-off); transition: background var(--cc-duration-base) var(--cc-ease-out); }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform var(--cc-duration-base) var(--cc-ease-spring); }
+  .switch[aria-checked="true"] { background: var(--cc-accent); box-shadow: inset 0 0 0 1.5px var(--cc-ink-900); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); background: var(--cc-surface); }
+
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-top: 8px; }
+  .checks span { display: flex; align-items: center; gap: 6px; }
+  .checks svg { color: var(--cc-success); flex: none; }
+  .unlocked h4 { margin: 0; }
+  .p-foot { display: flex; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--cc-border); background: var(--cc-surface-sunken); font-size: 11px; color: var(--cc-text-muted); }
+  .p-foot a { color: var(--cc-accent-text); font-weight: 700; text-decoration: none; white-space: nowrap; }
+  .p-foot a:hover { text-decoration: underline; }
+  .notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--cc-accent-soft); border-radius: var(--cc-radius-md); padding: 10px 12px; color: var(--cc-text); }
+  .btn { font: 700 13px var(--cc-font-body); height: 36px; padding: 0 14px; border-radius: var(--cc-radius-md); cursor: pointer; border: 0;
+    background: var(--cc-accent); color: var(--cc-on-accent); box-shadow: var(--cc-shadow-pop); transition: transform var(--cc-duration-fast) var(--cc-ease-out), box-shadow var(--cc-duration-fast); white-space: nowrap; }
+  .btn:hover { background: var(--cc-accent-hover); }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--cc-ink-900); }
+  .btn.secondary { background: transparent; color: var(--cc-text); box-shadow: inset 0 0 0 1.5px var(--cc-border-strong); }
+  .toast { display: inline-flex; align-items: center; gap: 8px; background: var(--cc-butter-400); color: var(--cc-ink-900); font: 800 13px var(--cc-font-display);
+    padding: 7px 12px; border-radius: 999px; box-shadow: 0 3px 0 var(--cc-ink-900); }
+
+  /* Voice */
+  .voice { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .voice ul { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
+  .voice li { padding: 12px 14px; border-radius: var(--cc-radius-md); font-size: 14px; }
+  .do li { background: #e5f4ed; border-left: 4px solid var(--cc-mint-600); }
+  .dont li { background: #fbe7ea; border-left: 4px solid var(--cc-berry-600); color: var(--cc-ink-700); }
+  .do h3 { color: var(--cc-mint-600); } .dont h3 { color: var(--cc-berry-600); }
+  .pillars .card h3 { font-size: 22px; margin-bottom: 6px; }
+  .pillars .card p { color: var(--cc-ink-500); font-size: 14px; }
+  .pillars .card.ink p { color: var(--cc-ink-300); }
+
+  .copy-table td:first-child { width: 34%; color: var(--cc-ink-500); }
+  .copy-table td:last-child { font-weight: 500; }
+
+  .clear { position: relative; display: inline-block; padding: 26px; background:
+    repeating-linear-gradient(45deg, rgb(255 122 69 / .18) 0 6px, transparent 6px 12px); border-radius: 8px; }
+  .clear img { display: block; background: var(--cc-cream-50); }
+  .donts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .donts .card { position: relative; padding: 18px; }
+  .donts .card::after { content: "×"; position: absolute; top: 8px; right: 12px; color: var(--cc-berry-600); font: 800 22px var(--cc-font-display); }
+  .donts p { font-size: 12px; color: var(--cc-ink-500); margin-top: 10px; }
+
+  footer { background: var(--cc-ink-900); color: var(--cc-ink-300); padding: 40px 0; font-size: 13px; }
+  footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+
+  @media (max-width: 860px) {
+    .hero .wrap, .sec-head, .type-specimen, .voice, .swatches { grid-template-columns: 1fr; }
+    .g3, .g4, .concept, .donts { grid-template-columns: 1fr 1fr; }
+    .big-aa { font-size: 88px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <img class="lockup" src="logo/copycat-lockup-reversed.svg" alt="Copycat">
+      <h1>Copy and paste,<br><em>back where it belongs.</em></h1>
+      <p class="lede">The brand kit for Copycat, a tiny Chrome extension that turns copy, paste, text selection and right‑click back on for sites that block them.</p>
+      <div class="meta">
+        <div><b>Simple</b>One toggle per site</div>
+        <div><b>Respectful</b>Local, collects nothing</div>
+        <div><b>Friendly</b>Plain words, small cat</div>
+      </div>
+    </div>
+    <div class="hero-art">
+      <img src="icons/icon.svg" alt="Copycat app icon">
+      <span class="sticker">Copied!</span>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="positioning">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="num">01</span><h2>Positioning</h2></div>
+      <p>For anyone who hits a page that won't let them select, copy or paste, Copycat is a one‑click extension that quietly restores normal browser behaviour, with a remembered on/off switch per site. <strong>Your clipboard, your call.</strong></p></div>
+    <div class="grid g3 pillars">
+      <div class="card"><span class="eyebrow">Pillar</span><h3>Simple</h3><p>One toggle per site. No accounts, no setup, no settings maze.</p></div>
+      <div class="card ink"><span class="eyebrow" style="color:var(--cc-ink-300)">Pillar</span><h3>Respectful</h3><p>Runs locally. Collects nothing. Can be switched off for each site.</p></div>
+      <div class="card tabby"><span class="eyebrow" style="color:var(--cc-ink-900)">Pillar</span><h3>Friendly</h3><p style="color:var(--cc-ink-900)">A small cat, plain words, a little warmth. Never smug, never "hacker".</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="mark">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="num">02</span><h2>The mark</h2></div>
+      <p>Everyone knows the "copy" icon: two overlapping pages. Ours puts a clipboard at the back, and the front page grows ears. It's literally a copy cat.</p></div>
+    <div class="concept">
+      <div class="card">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="#1E1B2E" stroke-width="6" stroke-linejoin="round"><rect x="18" y="18" width="44" height="50" rx="10"/><rect x="38" y="36" width="44" height="50" rx="10" fill="#fff"/></g></svg>
+        <h3>The copy icon</h3><p>A shape people already read as "copy".</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><rect x="22" y="22" width="56" height="64" rx="10" fill="none" stroke="#1E1B2E" stroke-width="6"/><rect x="36" y="14" width="28" height="14" rx="5" fill="#1E1B2E"/></svg>
+        <h3>+ a clipboard</h3><p>The back page carries the clip.</p>
+      </div>
+      <div class="card cream">
+        <img src="logo/copycat-mark.svg" width="120" height="120" alt="">
+        <h3>= copy cat</h3><p>The front page becomes a friendly tabby.</p>
+      </div>
+    </div>
+
+    <div class="grid g2" style="margin-top:20px">
+      <div class="card"><div class="stage"><img src="logo/copycat-lockup.svg" width="380" alt="Copycat lockup"></div><div class="cap"><span>Primary lockup</span><code>logo/copycat-lockup.svg</code></div></div>
+      <div class="card ink"><div class="stage"><img src="logo/copycat-lockup-reversed.svg" width="380" alt="Copycat lockup reversed"></div><div class="cap"><span>Reversed lockup</span><code>logo/copycat-lockup-reversed.svg</code></div></div>
+    </div>
+    <div class="grid g4" style="margin-top:20px">
+      <div class="card"><div class="stage"><img src="logo/copycat-mark.svg" width="120" alt=""></div><div class="cap"><span>Mark</span><code>copycat-mark.svg</code></div></div>
+      <div class="card ink"><div class="stage"><img src="logo/copycat-mark-reversed.svg" width="120" alt=""></div><div class="cap"><span>Reversed</span><code>-reversed.svg</code></div></div>
+      <div class="card tabby"><div class="stage"><img src="logo/copycat-mark-mono.svg" width="120" alt=""></div><div class="cap"><span>Mono on Tabby</span><code>-mono.svg</code></div></div>
+      <div class="card cream"><div class="stage"><img src="logo/copycat-wordmark.svg" width="200" alt=""></div><div class="cap"><span>Wordmark</span><code>copycat-wordmark.svg</code></div></div>
+    </div>
+
+    <div class="grid g2" style="margin-top:20px; align-items:start">
+      <div class="card">
+        <span class="eyebrow">Clear space &amp; minimum size</span>
+        <div style="display:flex; gap:28px; align-items:center; margin-top:18px; flex-wrap:wrap">
+          <span class="clear"><img src="logo/copycat-lockup.svg" width="260" alt=""></span>
+          <div style="font-size:13px; color:var(--cc-ink-500)">
+            <p>Clear space ≥ one ear height (¼ mark height).</p>
+            <p style="margin-top:8px">Lockup ≥ 96 px wide. Mark ≥ 20 px.<br>Smaller? Use <code>icon-16</code>.</p>
+            <div style="display:flex; gap:12px; align-items:center; margin-top:12px"><img src="logo/copycat-lockup.svg" width="96" alt=""><img src="logo/copycat-mark.svg" width="20" alt=""></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Name in text</span>
+        <p style="margin-top:14px; font-size:20px; font-weight:700">Copycat <span class="pass" style="font-size:14px">✓</span></p>
+        <p style="margin-top:8px; font-size:15px; color:var(--cc-ink-500)"><s>CopyCat</s> · <s>Copy Cat</s> · <s>COPYCAT</s> · <s>copy‑cat</s></p>
+        <p style="margin-top:14px; font-size:13px; color:var(--cc-ink-500)">The logo wordmark is always lowercase and drawn as paths. Never retype it in a font.</p>
+      </div>
+    </div>
+
+    <div class="donts" style="margin-top:20px">
+      <div class="card"><div class="stage" style="min-height:90px"><img src="logo/copycat-mark.svg" width="70" style="filter:hue-rotate(160deg)" alt=""></div><p>Don't recolour the cat.</p></div>
+      <div class="card"><div class="stage" style="min-height:90px"><img src="logo/copycat-mark.svg" width="70" style="transform:rotate(-25deg)" alt=""></div><p>Don't rotate or tilt the mark (stickers excepted).</p></div>
+      <div class="card"><div class="stage" style="min-height:90px"><img src="logo/copycat-mark.svg" width="70" style="filter:drop-shadow(4px 6px 3px rgb(0 0 0 / .5))" alt=""></div><p>No drop shadows, glows or gradients.</p></div>
+      <div class="card tabby"><div class="stage" style="min-height:90px"><img src="logo/copycat-wordmark.svg" width="130" alt=""></div><p style="color:var(--cc-ink-900)">Don't put the two‑tone wordmark on Tabby.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="icons">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="num">03</span><h2>Extension icons</h2></div>
+      <p>An Ink tile keeps the cat readable on light and dark toolbars. The 16 px icon is redrawn on the pixel grid; the 128 px store icon follows Chrome's 96 + 16 px padding rule. Grey "off" icons signal sites where Copycat is asleep.</p></div>
+    <div class="grid g2">
+      <div class="card">
+        <div class="icon-row">
+          <figure><img src="icons/icon-128.png" width="128" height="128" alt="128px icon" style="outline:1px dashed var(--cc-cream-200)"><figcaption>128</figcaption></figure>
+          <figure><img src="icons/icon-48.png" width="48" height="48" alt="48px icon"><figcaption>48</figcaption></figure>
+          <figure><img src="icons/icon-32.png" width="32" height="32" alt="32px icon"><figcaption>32</figcaption></figure>
+          <figure><img src="icons/icon-16.png" width="16" height="16" alt="16px icon"><figcaption>16</figcaption></figure>
+          <figure><img class="pixel" src="icons/icon-16.png" width="80" height="80" alt="16px icon enlarged"><figcaption>16 @5×</figcaption></figure>
+        </div>
+        <div class="cap"><span>Active</span><code>icons/icon-{16,32,48,128}.png</code></div>
+      </div>
+      <div class="card">
+        <div class="icon-row">
+          <figure><img src="icons/icon-off-128.png" width="128" height="128" alt="128px off icon" style="outline:1px dashed var(--cc-cream-200)"><figcaption>128</figcaption></figure>
+          <figure><img src="icons/icon-off-48.png" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+          <figure><img src="icons/icon-off-32.png" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+          <figure><img src="icons/icon-off-16.png" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+          <figure><img class="pixel" src="icons/icon-off-16.png" width="80" height="80" alt=""><figcaption>16 @5×</figcaption></figure>
+        </div>
+        <div class="cap"><span>Off / paused</span><code>icons/icon-off-*.png</code></div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:20px">
+      <div class="toolbar light"><div class="omni"></div><div class="slot"><span class="dot"></span></div><div class="slot"><img src="icons/icon-16.png" width="16" height="16" alt=""></div><div class="slot"><img src="icons/icon-off-16.png" width="16" height="16" alt=""></div><div class="slot"><span class="dot"></span></div></div>
+      <div class="toolbar dark"><div class="omni"></div><div class="slot"><span class="dot"></span></div><div class="slot"><img src="icons/icon-16.png" width="16" height="16" alt=""></div><div class="slot"><img src="icons/icon-off-16.png" width="16" height="16" alt=""></div><div class="slot"><span class="dot"></span></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="colour">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="num">04</span><h2>Colour</h2></div>
+      <p>An orange tabby on cream paper, drawn in deep Ink. Tabby is a <em>fill</em>: pair it with Ink text, never white. When text must be orange, use Tabby 700.</p></div>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#1E1B2E;color:#FFF8F0"><b>Ink</b><span>#1E1B2E · --cc-ink-900</span></div><div class="info">Text, icon tile, linework. Dark‑mode surfaces.</div></div>
+      <div class="sw"><div class="chip" style="background:#FF7A45;color:#1E1B2E"><b>Tabby</b><span>#FF7A45 · --cc-tabby-500</span></div><div class="info">The cat. Toggles, primary buttons, highlights.</div></div>
+      <div class="sw"><div class="chip" style="background:#FFF8F0;color:#1E1B2E;border-bottom:1.5px solid var(--cc-cream-200)"><b>Cream</b><span>#FFF8F0 · --cc-cream-50</span></div><div class="info">Paper. Default light background.</div></div>
+    </div>
+    <div class="ramp">
+      <div style="background:#16131F;color:#F2EDF7"><b>Ink 950</b>#16131F</div>
+      <div style="background:#2C2840;color:#F2EDF7"><b>Ink 800</b>#2C2840</div>
+      <div style="background:#3E3955;color:#F2EDF7"><b>Ink 700</b>#3E3955</div>
+      <div style="background:#5E5873;color:#FFF8F0"><b>Ink 500</b>#5E5873</div>
+      <div style="background:#8A84A0;color:#1E1B2E"><b>Ink 350</b>#8A84A0</div>
+      <div style="background:#A8A2BC;color:#1E1B2E"><b>Ink 300</b>#A8A2BC</div>
+      <div style="background:#ECE8F2;color:#1E1B2E"><b>Ink 100</b>#ECE8F2</div>
+    </div>
+    <div class="ramp">
+      <div style="background:#B5401A;color:#FFF8F0"><b>Tabby 700</b>#B5401A</div>
+      <div style="background:#E85D2A;color:#1E1B2E"><b>Tabby 600</b>#E85D2A</div>
+      <div style="background:#FF9566;color:#1E1B2E"><b>Tabby 300</b>#FF9566</div>
+      <div style="background:#FFE3D4;color:#1E1B2E"><b>Tabby 100</b>#FFE3D4</div>
+      <div style="background:#FBEBDD;color:#1E1B2E"><b>Cream 100</b>#FBEBDD</div>
+      <div style="background:#F3DCC8;color:#1E1B2E"><b>Cream 200</b>#F3DCC8</div>
+      <div style="background:#FFC94A;color:#1E1B2E"><b>Butter 400</b>#FFC94A</div>
+    </div>
+    <div class="ramp">
+      <div style="background:#11805B;color:#fff"><b>Mint 600</b>#11805B</div>
+      <div style="background:#4FD1A1;color:#1E1B2E"><b>Mint 300</b>#4FD1A1</div>
+      <div style="background:#C0304B;color:#fff"><b>Berry 600</b>#C0304B</div>
+      <div style="background:#FF8597;color:#1E1B2E"><b>Berry 300</b>#FF8597</div>
+    </div>
+
+    <div class="card" style="margin-top:20px; padding:8px 12px">
+      <table>
+        <thead><tr><th>Pairing</th><th>Sample</th><th>Ratio</th><th>WCAG</th></tr></thead>
+        <tbody>
+          <tr><td>Ink 900 on Cream 50</td><td><span class="pair" style="background:#FFF8F0;color:#1E1B2E;border:1px solid #F3DCC8">Copy freely</span></td><td>15.9 : 1</td><td class="pass">AAA</td></tr>
+          <tr><td>Ink 900 on Tabby 500 · buttons</td><td><span class="pair" style="background:#FF7A45;color:#1E1B2E">Turn on</span></td><td>6.5 : 1</td><td class="pass">AA</td></tr>
+          <tr><td>Tabby 700 on Cream 50 · links</td><td><span class="pair" style="background:#FFF8F0;color:#B5401A;border:1px solid #F3DCC8">Options</span></td><td>5.4 : 1</td><td class="pass">AA</td></tr>
+          <tr><td>Ink 500 on Cream 50 · muted</td><td><span class="pair" style="background:#FFF8F0;color:#5E5873;border:1px solid #F3DCC8">Helper text</span></td><td>6.4 : 1</td><td class="pass">AA</td></tr>
+          <tr><td>Mint 600 on Cream 50 · success</td><td><span class="pair" style="background:#FFF8F0;color:#11805B;border:1px solid #F3DCC8">On</span></td><td>4.7 : 1</td><td class="pass">AA</td></tr>
+          <tr><td>Tabby 300 on Ink 950 · dark accent</td><td><span class="pair" style="background:#16131F;color:#FF9566">Options</span></td><td>8.5 : 1</td><td class="pass">AAA</td></tr>
+          <tr><td>Ink 300 on Ink 950 · dark muted</td><td><span class="pair" style="background:#16131F;color:#A8A2BC">Helper text</span></td><td>7.5 : 1</td><td class="pass">AAA</td></tr>
+          <tr><td>White on Tabby 500</td><td><span class="pair" style="background:#FF7A45;color:#fff">Avoid</span></td><td>2.6 : 1</td><td class="fail">Fails, never use</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="type">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="num">05</span><h2>Typography</h2></div>
+      <p>No web fonts, no network. Copycat borrows the system's rounded face for display and the native UI face for everything else, so it feels at home and loads instantly.</p></div>
+    <div class="type-specimen">
+      <div class="card cream">
+        <span class="eyebrow">Display · --cc-font-display</span>
+        <div class="big-aa">Aa<span>a</span></div>
+        <p style="font: 800 28px/1.2 var(--cc-font-display); letter-spacing:-.02em; margin-top:12px">Copy and paste are back on this site.</p>
+        <p class="mono" style="margin-top:14px; color:var(--cc-ink-500)">ui-rounded, SF Pro Rounded, Nunito, Quicksand, Segoe UI Variable Display, system-ui</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Body · --cc-font-body</span>
+        <p style="font-size:15px; margin-top:12px">Some websites stop you from selecting text, copying a paragraph or pasting into a form. Copycat puts those everyday basics back, with a remembered on/off switch per site.</p>
+        <p class="mono" style="margin-top:10px; color:var(--cc-ink-500)">system-ui, Segoe UI, Roboto, Helvetica Neue, Arial</p>
+        <span class="eyebrow" style="display:block; margin-top:22px">Mono · --cc-font-mono</span>
+        <p class="mono" style="font-size:14px; margin-top:8px">docs.example.com · ⌘ C · Ctrl V</p>
+        <div class="scale" style="margin-top:20px">
+          <div><code>3xl · 56</code><span style="font:800 40px/1 var(--cc-font-display)">Purr</span></div>
+          <div><code>xl · 24</code><span style="font:800 24px var(--cc-font-display)">Unlocked here</span></div>
+          <div><code>lg · 18</code><span style="font:800 18px var(--cc-font-display)">Copycat</span></div>
+          <div><code>md · 15</code><span style="font:700 15px var(--cc-font-display)">On</span></div>
+          <div><code>sm · 13</code><span style="font-size:13px">Copy, paste and select work normally here.</span></div>
+          <div><code>xs · 11</code><span class="eyebrow">This site</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="popup">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="num">06</span><h2>Popup</h2></div>
+      <p>340 px wide, one decision per screen: is Copycat on for this site? Built entirely from <code>tokens.css</code> semantic variables, so dark mode comes free. The toggles below are live.</p></div>
+    <div class="popups">
+      <!-- Light, ON -->
+      <div class="popup" data-theme="light">
+        <div class="p-head"><img src="logo/copycat-mark.svg" alt=""><h3>Copycat</h3>
+          <button class="icon-btn" aria-label="Options"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button></div>
+        <div class="p-body">
+          <div class="site on">
+            <span class="eyebrow">This site</span>
+            <div class="host">quiz.examplelearning.com</div>
+            <div class="row"><span class="status"><i></i><span data-label>On</span></span>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Copycat on this site"></button></div>
+            <p class="help" data-help>Copy, paste and select work normally here.</p>
+          </div>
+          <div class="unlocked" data-unlocked>
+            <span class="eyebrow">Unlocked here</span>
+            <div class="checks">
+              <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Copy</span>
+              <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Paste</span>
+              <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Select text</span>
+              <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Right‑click</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-foot"><span>Runs locally. Nothing leaves your browser.</span><a href="#">Options</a></div>
+      </div>
+
+      <!-- Dark, OFF -->
+      <div class="popup" data-theme="dark">
+        <div class="p-head"><img src="logo/copycat-mark-reversed.svg" alt=""><h3>Copycat</h3>
+          <button class="icon-btn" aria-label="Options"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button></div>
+        <div class="p-body">
+          <div class="site">
+            <span class="eyebrow">This site</span>
+            <div class="host">news.example.org</div>
+            <div class="row"><span class="status"><i></i><span data-label>Off</span></span>
+              <button class="switch" role="switch" aria-checked="false" aria-label="Copycat on this site"></button></div>
+            <p class="help" data-help>This site's own rules apply. Turn on to copy freely.</p>
+          </div>
+        </div>
+        <div class="p-foot"><span>Runs locally. Nothing leaves your browser.</span><a href="#">Options</a></div>
+      </div>
+
+      <!-- Light, needs reload -->
+      <div class="popup" data-theme="light">
+        <div class="p-head"><img src="logo/copycat-mark.svg" alt=""><h3>Copycat</h3></div>
+        <div class="p-body">
+          <div class="site on">
+            <span class="eyebrow">This site</span>
+            <div class="host">forms.example.gov</div>
+            <div class="row"><span class="status"><i></i>On</span><button class="switch" role="switch" aria-checked="true" aria-label="Copycat on this site" disabled></button></div>
+          </div>
+          <div class="notice"><span>Reload to finish turning Copycat on.</span><button class="btn">Reload page</button></div>
+          <div style="display:flex; justify-content:center"><span class="toast">Copied!</span></div>
+        </div>
+        <div class="p-foot"><span>Runs locally.</span><a href="#">Options</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="voice">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="num">07</span><h2>Voice</h2></div>
+      <p>A helpful friend who's good with computers. Short, plain, a bit playful, never snarky. Sentence case. Verbs first. One cat pun per screen, max, and never in errors or privacy copy.</p></div>
+    <div class="voice">
+      <div class="card do"><h3>Say</h3><ul>
+        <li>Copy and paste are back on this site.</li>
+        <li>Off for docs.example.com.</li>
+        <li>That didn't work. Try reloading the page.</li>
+        <li>Purr‑fect. Copy and paste are back.</li>
+      </ul></div>
+      <div class="card dont"><h3>Don't say</h3><ul>
+        <li>Restrictions successfully circumvented.</li>
+        <li>Copycat has been deactivated for the current domain.</li>
+        <li>Fatal error: script injection failed.</li>
+        <li>Bypass any paywall! Hack any site!</li>
+      </ul></div>
+    </div>
+
+    <div class="card" style="margin-top:20px; padding:8px 12px">
+      <table class="copy-table">
+        <thead><tr><th>Slot</th><th>Copy</th></tr></thead>
+        <tbody>
+          <tr><td>Store name</td><td>Copycat — Copy &amp; Paste Anywhere</td></tr>
+          <tr><td>Short description</td><td>Turn copy, paste, text selection and right‑click back on for sites that block them. One click, per site, private.</td></tr>
+          <tr><td>Helper · on</td><td>Copy, paste and select work normally here.</td></tr>
+          <tr><td>Helper · off</td><td>This site's own rules apply. Turn on to copy freely.</td></tr>
+          <tr><td>Unsupported page</td><td>Chrome doesn't let extensions run on this page.</td></tr>
+          <tr><td>Empty site list</td><td>No sites yet. Turn Copycat on from the toolbar when a page won't let you copy.</td></tr>
+          <tr><td>Taglines</td><td>Copy and paste, back where it belongs. · Your clipboard, your call. · Select. Copy. Paste. Like normal.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <img src="logo/copycat-lockup-reversed.svg" width="150" alt="Copycat">
+    <span>Brand kit v1.0 · Full guide in <code>BRAND.md</code> · Tokens in <code>tokens.css</code></span>
+  </div>
+</footer>
+
+<script>
+  // Make the mock popup toggles interactive.
+  document.querySelectorAll('.popup .switch:not([disabled])').forEach((sw) => {
+    sw.addEventListener('click', () => {
+      const on = sw.getAttribute('aria-checked') !== 'true';
+      sw.setAttribute('aria-checked', String(on));
+      const site = sw.closest('.site');
+      site.classList.toggle('on', on);
+      site.querySelector('[data-label]').textContent = on ? 'On' : 'Off';
+      site.querySelector('[data-help]').textContent = on
+        ? 'Copy, paste and select work normally here.'
+        : "This site's own rules apply. Turn on to copy freely.";
+      const list = sw.closest('.popup').querySelector('[data-unlocked]');
+      if (list) list.hidden = !on;
+    });
+  });
+</script>
+</body>
+</html>
