@@ -89,7 +89,11 @@
     apply();
   }
   window.addEventListener('pointerdown', event => noticeBlocked(event.composedPath?.()[0] ?? event.target), true);
-  window.addEventListener('pointermove', event => { if (event.buttons === 1 && !selectionBlocked) noticeBlocked(event.composedPath?.()[0] ?? event.target); }, true);
+  let pointer = null; // Last pointer position, so a keyboard-started picker begins where the mouse is.
+  window.addEventListener('pointermove', event => {
+    pointer = { x: event.clientX, y: event.clientY };
+    if (event.buttons === 1 && !selectionBlocked) noticeBlocked(event.composedPath?.()[0] ?? event.target);
+  }, true);
   window.addEventListener('keydown', event => {
     if ((event.ctrlKey || event.metaKey) && event.key?.toLowerCase() === 'a' && !selectionBlocked) noticeBlocked(document.activeElement === document.body ? document.body : null);
   }, true);
@@ -217,7 +221,7 @@
     shadow.innerHTML = `<style>
       .box{position:fixed;border:2px solid #ff7a45;background:rgb(255 122 69/.12);border-radius:4px;pointer-events:none;transition:all 60ms}
       .tip{position:fixed;left:50%;top:16px;transform:translateX(-50%);font:600 12px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:8px 14px;border-radius:999px;box-shadow:0 8px 24px #0004;white-space:nowrap}
-      </style><div class="box"></div><div class="tip">Click to copy text · ↑ ↓ resize · Esc to cancel</div>`;
+      </style><div class="box"></div><div class="tip">Click or Enter to copy · ↑ ↓ resize · Esc to cancel</div>`;
     document.documentElement.append(host);
     picker = { host, box: shadow.querySelector('.box'), current: null, trail: [] };
     const show = element => {
@@ -227,18 +231,28 @@
       Object.assign(picker.box.style, { left: `${rect.left - 2}px`, top: `${rect.top - 2}px`, width: `${rect.width + 4}px`, height: `${rect.height + 4}px` });
     };
     const block = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+    const finish = element => {
+      stopPicker();
+      const text = element ? textOf(element) : '';
+      Promise.resolve(copyText(text)).then(ok => toast(ok ? `Copied ${[...text].length.toLocaleString('en-US')} characters` : text ? 'Copy failed. Try again.' : 'No text found there.'));
+    };
+    // Keep the highlight on the element while the page scrolls or resizes.
+    let frame = 0;
+    const follow = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; if (picker?.current) show(picker.current); });
+    };
     const handlers = {
       mousemove: event => { picker.trail = []; show(elementAt(event.clientX, event.clientY)); },
       mousedown: block, mouseup: block, pointerdown: block, pointerup: block,
+      scroll: follow, resize: follow,
       click: event => {
         block(event);
-        const element = picker.current || elementAt(event.clientX, event.clientY);
-        stopPicker();
-        const text = element ? textOf(element) : '';
-        Promise.resolve(copyText(text)).then(ok => toast(ok ? `Copied ${[...text].length.toLocaleString('en-US')} characters` : text ? 'Copy failed. Try again.' : 'No text found there.'));
+        finish(picker.current || elementAt(event.clientX, event.clientY));
       },
       keydown: event => {
         if (event.key === 'Escape') { block(event); stopPicker(); toast('Picker cancelled'); }
+        else if (event.key === 'Enter' && picker.current) { block(event); finish(picker.current); }
         else if (event.key === 'ArrowUp' && picker.current?.parentElement && picker.current.parentElement !== document.documentElement) {
           block(event); picker.trail.push(picker.current); show(picker.current.parentElement);
         } else if (event.key === 'ArrowDown' && picker.trail.length) { block(event); show(picker.trail.pop()); }
@@ -246,6 +260,9 @@
     };
     picker.handlers = handlers;
     for (const [type, handler] of Object.entries(handlers)) window.addEventListener(type, handler, true);
+    const start = pointer || { x: innerWidth / 2, y: innerHeight / 2 };
+    const first = elementAt(start.x, start.y);
+    if (first && first !== document.documentElement) show(first);
   }
   function stopPicker() {
     if (!picker) return;

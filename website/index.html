@@ -6,7 +6,12 @@
   <title>Copycat: copy and paste, back where it belongs</title>
   <meta name="description" content="A small, local-only Chrome extension that restores copy, paste, text selection and right-click on websites that block them.">
   <!-- The GitHub repository whose latest release this page links to (owner/name). -->
-  <meta name="copycat-repo" content="OWNER/Copycat">
+  <meta name="copycat-repo" content="CoolColby23/Copycat">
+  <meta name="theme-color" content="#fff8f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e1b2e" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Copycat: copy and paste, back where it belongs">
+  <meta property="og:description" content="A free, local-only Chrome extension that restores copy, paste, text selection and right-click on websites that block them.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="styles.css">
@@ -50,19 +55,58 @@
       <p class="note"><strong>Updating?</strong> Replace the old folder's files with the new ones, then click the reload icon on Copycat's card in <code>chrome://extensions</code>. Your settings are kept.</p>
     </section>
 
-    <section class="features" aria-label="What Copycat does">
-      <div class="feature">
-        <h3>Per-site switches</h3>
-        <p>Turn copy, selection, right-click and paste on or off everywhere, or just for this site.</p>
+    <section class="features" aria-labelledby="features-h">
+      <h2 id="features-h" class="section-title">What it does</h2>
+      <div class="feature-grid">
+        <div class="feature">
+          <h3>Per-site switches</h3>
+          <p>Copy, selection, right-click, paste and autofill each get their own switch, for every site or just this one. A rule on a domain covers its subdomains.</p>
+        </div>
+        <div class="feature">
+          <h3>Copy tools on right-click</h3>
+          <p><em>Copy as plain text</em> strips formatting and invisible characters. <em>Copy text from here</em> grabs text even behind transparent overlays.</p>
+        </div>
+        <div class="feature">
+          <h3>Pick any text</h3>
+          <p>Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>, hover a block, then click or press <kbd>Enter</kbd> to copy it. Arrow keys grow or shrink the selection.</p>
+        </div>
+        <div class="feature">
+          <h3>Works in code editors</h3>
+          <p>Paste into Ace, CodeMirror 5 and 6, and Monaco through the editor itself, so undo still works.</p>
+        </div>
+        <div class="feature">
+          <h3>Type into stubborn fields</h3>
+          <p>When a field refuses paste, Copycat can type your text at the speed you choose, even inside embedded frames.</p>
+        </div>
+        <div class="feature">
+          <h3>Local only</h3>
+          <p>No account, no analytics, no servers. Your settings stay in your browser, and typed text is never saved.</p>
+        </div>
       </div>
-      <div class="feature">
-        <h3>Works in code editors</h3>
-        <p>Paste into Ace, CodeMirror 5 and Monaco through the editor itself, so undo still works.</p>
-      </div>
-      <div class="feature">
-        <h3>Local only</h3>
-        <p>No account, no analytics, no servers. Your settings stay in your browser.</p>
-      </div>
+    </section>
+
+    <section class="faq" aria-labelledby="faq-h">
+      <h2 id="faq-h" class="section-title">Questions</h2>
+      <details>
+        <summary>Does Copycat read my clipboard or send anything anywhere?</summary>
+        <p>No. Copycat only stops pages from blocking the shortcuts you already use. It makes no network requests, has no analytics, and only writes to the clipboard when you pick one of its copy tools.</p>
+      </details>
+      <details>
+        <summary>Why does Chrome say Copycat "started debugging this browser"?</summary>
+        <p><em>Type into page</em> uses Chrome's debugging interface to send real keystrokes, so Chrome shows that banner while a run is going. It goes away when typing ends. Press <kbd>Esc</kbd> to stop at any time. Nothing else in Copycat uses it.</p>
+      </details>
+      <details>
+        <summary>Why do I have to turn on Developer mode?</summary>
+        <p>Copycat isn't in the Chrome Web Store yet, so Chrome loads it as an unpacked extension. That needs Developer mode. The code is open source on GitHub if you'd like to read it first.</p>
+      </details>
+      <details>
+        <summary>Is there anything it can't unlock?</summary>
+        <p>Chrome's own pages, the Web Store and the built-in PDF viewer can't be changed by any extension. Copycat also can't turn images into text, unlock read-only fields, or change what a server allows.</p>
+      </details>
+      <details>
+        <summary>A site broke after I turned Copycat on. What now?</summary>
+        <p>Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> or use the popup to turn Copycat off for that site. Your other sites aren't affected.</p>
+      </details>
     </section>
   </main>
 

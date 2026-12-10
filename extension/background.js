@@ -298,5 +298,9 @@ chrome.tabs.onRemoved.addListener(tabId => { if (job?.tabId === tabId) stop('Tab
 chrome.debugger.onDetach.addListener(source => { if (job?.tabId === source.tabId && !job.cancelled && !job.finishing) stop('Debugger disconnected. Typing stopped.'); });
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command === 'stop-typing') stop();
-  if (command === 'toggle-site') toggleSite(tab ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]);
+  if (command === 'toggle-site' || command === 'pick-text') {
+    tab ??= (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    if (!tab?.id) return;
+    if (command === 'toggle-site') toggleSite(tab); else toFrame(tab, 0, { type: 'start-picker' });
+  }
 });

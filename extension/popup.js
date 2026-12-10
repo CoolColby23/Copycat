@@ -10,6 +10,11 @@ let snippets = [];
 const KIND_LABEL = { copy: 'copy', select: 'select', menu: 'right-click', paste: 'paste', editor: 'editor paste', autofill: 'autofill field' };
 
 try { $('version').textContent = `v${chrome.runtime.getManifest().version}`; } catch { /* test page */ }
+// Show the picker's real shortcut, which people can change in chrome://extensions/shortcuts.
+chrome.commands?.getAll?.().then(commands => {
+  const key = commands.find(command => command.name === 'pick-text')?.shortcut;
+  $('pick').title = key ? `Shortcut: ${key}` : 'Tip: set a shortcut in chrome://extensions/shortcuts';
+}, () => {});
 for (const cps of SPEEDS) $('speed').append(new Option(speedLabel(cps), cps));
 
 function display() {

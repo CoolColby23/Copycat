@@ -2,6 +2,10 @@
 
 Each GitHub release's notes come from its section below. To ship a release, run `npm run release:bump -- x.y.z` (or edit `"version"` in `extension/manifest.json` yourself and add a `## [x.y.z]` section here), write the notes, and push to `main`.
 
+## [Unreleased]
+
+- **Picker shortcut**: Alt+Shift+C starts *Pick text to copy* on the current page. The picker starts under your mouse pointer, Enter copies the highlighted block, and the highlight follows the page as it scrolls.
+
 ## [2.0.0]
 
 **Requires Chrome 125 or newer.** Chrome will ask you to approve two new permissions: right-click menu items, and writing text you chose to copy to the clipboard.

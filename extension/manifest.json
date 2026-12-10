@@ -73,6 +73,13 @@
       },
       "description": "Turn Copycat on or off for the current site"
     },
+    "pick-text": {
+      "suggested_key": {
+        "default": "Alt+Shift+C",
+        "mac": "Alt+Shift+C"
+      },
+      "description": "Pick text to copy on the current page"
+    },
     "_execute_action": {
       "description": "Open Copycat"
     }

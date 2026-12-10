@@ -59,3 +59,14 @@ test('top-frame site state sets the icon and menu title', async () => {
   await chrome.runtime.onMessage.fire({type: 'site-state', enabled: true}, {id: 'ext', frameId: 2, tab: {id: 4, active: true}}, () => {});
   assert.equal(calls.icons.length, 1, 'subframes do not change the icon');
 });
+test('keyboard commands pick text and toggle the site', async () => {
+  const {chrome, calls, stored} = load();
+  const tab = {id: 9, url: 'https://news.example.org/a'};
+  await chrome.commands.onCommand.fire('pick-text', tab);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.messages)), [[9, {type: 'start-picker'}, {frameId: 0}]]);
+  await chrome.commands.onCommand.fire('toggle-site', tab);
+  await new Promise(r => setImmediate(r));
+  assert.equal(stored.sites['news.example.org'], false);
+  await chrome.commands.onCommand.fire('pick-text', undefined); // no active tab: ignored
+  assert.equal(calls.messages.length, 1);
+});
