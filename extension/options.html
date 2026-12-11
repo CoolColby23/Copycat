@@ -8,26 +8,39 @@
   <label class="control"><span><strong>Select text</strong><small>Highlighting, dragging and select-all; overrides user-select CSS</small></span><input id="select" type="checkbox" role="switch"></label>
   <label class="control"><span><strong>Right-click</strong><small>Bring back the context menu</small></span><input id="menu" type="checkbox" role="switch"></label>
   <label class="control"><span><strong>Paste</strong><small>Paste events, Cmd/Ctrl+V and Ace, CodeMirror 5 &amp; 6 and Monaco editors</small></span><input id="paste" type="checkbox" role="switch"></label>
-  <label class="control"><span><strong>Autofill</strong><small>Remove autocomplete="off" so Chrome and password managers can fill forms. Off by default.</small></span><input id="autofill" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Plain-text paste</strong><small>When you paste into a rich editor, insert only the text, without fonts, colors or links. Copycat uses the text from your own paste and never reads the clipboard. Cmd/Ctrl+Shift+V does this once, on any site.</small></span><input id="plain" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Autofill</strong><small>Remove autocomplete="off" so your browser and password managers can fill forms. Off by default.</small></span><input id="autofill" type="checkbox" role="switch"></label>
 </section>
 
 <section><h2>Site rules</h2><p class="lede">A rule on <code>example.com</code> also covers <code>www.example.com</code> and other subdomains. A more specific rule wins.</p>
   <form id="add-rule" class="add-rule"><input id="rule-host" type="text" placeholder="example.com" aria-label="Domain" autocomplete="off" spellcheck="false"><select id="rule-state" aria-label="Rule"><option value="off">Off</option><option value="on">On</option></select><button>Add rule</button></form>
   <p class="error" id="rule-error" role="alert"></p>
+  <div class="rules-head" id="rules-head" hidden><span id="rule-count"></span><input id="rule-filter" type="search" placeholder="Filter rules" aria-label="Filter site rules" autocomplete="off" spellcheck="false"></div>
   <ul id="rules" class="rules"></ul>
+  <p class="empty" id="no-matches" hidden>No rules match that filter.</p>
   <p class="empty" id="no-rules">No site rules yet. Turn Copycat off from the toolbar popup or add one above.</p>
 </section>
 
 <section><h2>Type into page</h2>
   <label class="control"><span><strong>Speed</strong><small>Higher speeds send several characters per step</small></span><select id="cps"></select></label>
   <label class="control"><span><strong>Countdown</strong><small>Time to click the destination field after starting</small></span><select id="countdown"><option value="0">None</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
-  <label class="control"><span><strong>Snippets</strong><small>Save typing text in the popup for reuse. Kept in memory only and cleared when Chrome closes.</small></span><input id="snippets" type="checkbox" role="switch"></label>
+  <label class="control"><span><strong>Snippets</strong><small>Save typing text in the popup for reuse. Kept in memory only and cleared when the browser closes.</small></span><input id="snippets" type="checkbox" role="switch"></label>
   <label class="control"><span><strong>Exact typing in code editors</strong><small>Pauses auto-indent and auto-closing brackets in Ace, CodeMirror 5 and Monaco while typing, then restores them. CodeMirror 6 receives text through its own API.</small></span><input id="exact" type="checkbox" role="switch"></label>
 </section>
 
 <section><h2>Appearance &amp; shortcuts</h2>
   <label class="control"><span><strong>Theme</strong><small>Popup and settings page</small></span><select id="theme"><option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-  <div class="control"><span><strong>Keyboard shortcuts</strong><small>Toggle the current site (Alt+Shift+K), pick text to copy (Alt+Shift+C) and stop typing (Cmd/Ctrl+Shift+Y). Right-click a page for copy tools.</small></span><button id="shortcuts" class="secondary">Customize</button></div>
+  <div class="control"><span><strong>Keyboard shortcuts</strong><small>Toggle the current site (Alt+Shift+K), pick text to copy (Alt+Shift+C), copy text from an area or image (Alt+Shift+O) and stop typing (Cmd/Ctrl+Shift+Y). Right-click a page for copy tools.</small></span><button id="shortcuts" class="secondary">Customize</button></div>
+</section>
+
+<section><h2>Updates</h2><p class="lede">Off by default. When on, Copycat asks GitHub once a day for the newest version number, and the popup tells you when there's a new one. The request carries no cookies or information about you, and nothing installs on its own.</p>
+  <label class="control"><span><strong>Check for updates</strong><small id="update-line">Never checked.</small></span><input id="updates" type="checkbox" role="switch"></label>
+  <div class="buttons"><button id="check-now" class="secondary">Check now</button><a id="update-link" class="button" href="#" hidden>Get the new version</a></div>
+</section>
+
+<section id="sync-section"><h2>Sync</h2><p class="lede">Off by default, and set per device. When on, your switches, site rules, typing, theme and update settings follow you to other computers through your browser's own sync (your <span class="only-chrome">Google</span><span class="only-firefox">Mozilla</span> account, when browser sync is on). Copycat runs no server. Snippets and typed text never sync. <span class="only-chrome">Chrome and Firefox don't share sync data.</span></p>
+  <label class="control"><span><strong>Sync settings across devices</strong><small id="sync-line">Off on this device.</small></span><input id="sync" type="checkbox" role="switch"></label>
+  <div class="buttons"><button id="sync-now" class="secondary" disabled>Sync now</button></div>
 </section>
 
 <section><h2>Backup</h2><p class="lede">Settings and site rules as a JSON file. Typed text is never stored, so it is never exported.</p>
@@ -35,5 +48,5 @@
   <p class="error" id="backup-error" role="alert"></p>
 </section>
 </main>
-<footer><a href="welcome.html">Welcome guide</a> · Copycat <span id="version"></span> · No analytics, accounts or network requests.</footer>
+<footer><a href="welcome.html">Welcome guide</a> · Copycat <span id="version"></span> · No analytics or accounts. No network requests unless you turn on update checks or sync.</footer>
 <script src="settings.js"></script><script src="options.js"></script></body></html>

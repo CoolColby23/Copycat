@@ -1,10 +1,14 @@
 #!/usr/bin/env node
-// Builds dist/Copycat-v<version>.zip (the extension folder + install instructions)
-// and dist/release-notes.md (install steps + this version's CHANGELOG section).
+// Builds, from the shared extension/ folder:
+//   dist/Copycat-v<version>.zip          Chrome: a "Copycat" folder + INSTALL.txt
+//   dist/Copycat-v<version>-firefox.zip  Firefox: files at the root, Firefox manifest
+//   dist/firefox/                        the unpacked Firefox build (for web-ext)
+//   dist/release-notes.md                install steps + this version's CHANGELOG section
 // Version comes from extension/manifest.json.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { firefoxManifest, MIN_FIREFOX } = require('./firefox-manifest.cjs');
 
 const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
@@ -14,6 +18,7 @@ const version = manifest.version;
 // by its folder path, so updating in place keeps the same extension and settings.
 const folderName = 'Copycat';
 const zipName = `Copycat-v${version}.zip`;
+const firefoxZipName = `Copycat-v${version}-firefox.zip`;
 const checkOnly = process.argv.includes('--check');
 
 if (!/^\d+(\.\d+){0,3}$/.test(version)) fail(`manifest version "${version}" must be 1-4 dot-separated numbers (Chrome's format).`);
@@ -55,16 +60,37 @@ const install = `## Install in Chrome${minChrome ? ` (version ${minChrome} or ne
 2. Open \`chrome://extensions\` and click the reload icon on Copycat's card. Accept any new permissions Chrome asks for.
 3. Reload your open tabs.
 
-Replacing the files in place keeps your settings and site rules. If you load the new version from a different folder instead, Chrome treats it as a new extension and your settings start fresh. To be safe, use **Export** in Copycat's settings page before updating.`;
+Replacing the files in place keeps your settings and site rules. If you load the new version from a different folder instead, Chrome treats it as a new extension and your settings start fresh. To be safe, use **Export** in Copycat's settings page before updating.
+
+## Firefox (version ${MIN_FIREFOX.replace(/\.0$/, '')} or newer)
+
+If this release has a **.xpi** file, it is signed by Mozilla: open it in Firefox and click **Add**. Updating works the same way.
+
+Otherwise, **${firefoxZipName}** is unsigned and loads only until Firefox restarts:
+
+1. Download **${firefoxZipName}**.
+2. Open \`about:debugging#/runtime/this-firefox\` and click **Load Temporary Add-on…**.
+3. Pick the zip file.
+
+In Firefox, *Type into page* inserts text into the field instead of using a debugger, so no banner appears.`;
 
 fs.rmSync(dist, { recursive: true, force: true });
+const skip = (src) => !/(^|[\\/])(\.DS_Store|Icon\r)$/.test(src);
+
+// Firefox: same files, Firefox manifest, zipped with manifest.json at the root
+// (what about:debugging and addons.mozilla.org expect).
+const firefoxDir = path.join(dist, 'firefox');
+fs.cpSync(path.join(root, 'extension'), firefoxDir, { recursive: true, filter: skip });
+// Chrome-only helper page (Firefox's background page does this work).
+for (const file of ['offscreen.html', 'offscreen.js']) fs.rmSync(path.join(firefoxDir, file), { force: true });
+fs.writeFileSync(path.join(firefoxDir, 'manifest.json'), `${JSON.stringify(firefoxManifest(manifest), null, 2)}\n`);
+const firefoxZipPath = path.join(dist, firefoxZipName);
+execFileSync('zip', ['-r', '-X', '-q', firefoxZipPath, '.'], { cwd: firefoxDir, stdio: 'inherit' });
+
 const stage = path.join(dist, 'stage');
 const target = path.join(stage, folderName);
 fs.mkdirSync(stage, { recursive: true });
-fs.cpSync(path.join(root, 'extension'), target, {
-  recursive: true,
-  filter: (src) => !/(^|[\\/])(\.DS_Store|Icon\r)$/.test(src),
-});
+fs.cpSync(path.join(root, 'extension'), target, { recursive: true, filter: skip });
 
 const plain = (md) => md.replace(/\*\*/g, '').replace(/`/g, '');
 fs.writeFileSync(
@@ -83,6 +109,7 @@ fs.writeFileSync(
 
 console.log(`version=${version}`);
 console.log(`zip=${path.relative(root, zipPath)}`);
+console.log(`firefox_zip=${path.relative(root, firefoxZipPath)}`);
 if (process.env.GITHUB_OUTPUT) {
-  fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nzip=${zipPath}\n`);
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nzip=${zipPath}\nfirefox_zip=${firefoxZipPath}\nfirefox_dir=${firefoxDir}\n`);
 }

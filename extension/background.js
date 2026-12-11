@@ -1,6 +1,8 @@
 'use strict';
-importScripts('settings.js');
-const { normalize, setRule, supportedUrl } = CopycatSettings;
+// Chrome's service worker imports the settings model; Firefox's background
+// page lists settings.js before this file in the manifest instead.
+if (typeof importScripts === 'function') importScripts('settings.js');
+const { normalize, setRule, supportedUrl, compareVersions } = CopycatSettings;
 const MAX_CHARS = 20000;
 let job = null;
 let last = { state: 'idle', sent: 0, total: 0, message: 'Ready to type.' };
@@ -118,6 +120,24 @@ async function frameSessions(current) {
   return sessions;
 }
 
+// Firefox has no chrome.debugger. There the focused frame's content script
+// claims the focused field and inserts each unit itself (execCommand, or the
+// editor's own API through the page-world bridge in exact mode).
+async function pageEngine(current) {
+  const claim = await chrome.tabs.sendMessage(current.tabId, { type: 'typing-claim', exact: current.exact }).catch(() => null);
+  if (!claim?.ok) throw Error('Click an editable text field in the page, then start again.');
+  const to = { frameId: claim.frameId ?? 0 };
+  current.editor = claim.editor || '';
+  current.frame = to.frameId !== 0;
+  return {
+    async insert(unit) {
+      const done = await chrome.tabs.sendMessage(current.tabId, { type: 'typing-insert', text: unit }, to).catch(() => null);
+      if (!done?.ok) throw Error(done?.message || 'Focus moved to a different field. Typing stopped.');
+    },
+    release: () => chrome.tabs.sendMessage(current.tabId, { type: 'typing-release' }, to).catch(() => {})
+  };
+}
+
 async function run(current, text) {
   const target = { tabId: current.tabId };
   const sendTo = (to, method, params) => chrome.debugger.sendCommand(to, method, params);
@@ -126,6 +146,7 @@ async function run(current, text) {
   const page = (method, params) => sendTo(focusTarget, method, params);
   let attached = false;
   let exactOn = false;
+  let engine = null;
   try {
     while (Date.now() < current.startsAt && !current.cancelled) {
       const seconds = String(Math.max(1, Math.ceil((current.startsAt - Date.now()) / 1000)));
@@ -139,28 +160,35 @@ async function run(current, text) {
     if (current.cancelled) return;
     const tab = await chrome.tabs.get(current.tabId);
     if (!tab.active || tab.url !== current.url) throw Error('The destination tab changed. Start again.');
-    await chrome.debugger.attach(target, '1.3');
-    attached = true;
-    current.state = 'typing';
-    await chrome.action.setBadgeBackgroundColor?.({ tabId: current.tabId, color: '#ff7a45' });
-    await chrome.action.setBadgeText({ tabId: current.tabId, text: 'TYPE' });
-    let focus = await send('Runtime.evaluate', { expression: FOCUS_EXPRESSION, returnByValue: false });
-    if (focus.result?.value === 'frame') {
-      // A cross-origin frame has focus: attach to frame targets and ask each one.
-      for (const session of await frameSessions(current)) {
-        const to = { tabId: current.tabId, sessionId: session };
-        try {
-          const found = await sendTo(to, 'Runtime.evaluate', { expression: FOCUS_EXPRESSION, returnByValue: false });
-          if (found.result?.objectId) { focus = found; focusTarget = to; current.frame = true; break; }
-        } catch { /* frame navigated away */ }
+    if (!chrome.debugger) {
+      engine = await pageEngine(current);
+      current.state = 'typing';
+      await chrome.action.setBadgeBackgroundColor?.({ tabId: current.tabId, color: '#ff7a45' });
+      await chrome.action.setBadgeText({ tabId: current.tabId, text: 'TYPE' });
+    } else {
+      await chrome.debugger.attach(target, '1.3');
+      attached = true;
+      current.state = 'typing';
+      await chrome.action.setBadgeBackgroundColor?.({ tabId: current.tabId, color: '#ff7a45' });
+      await chrome.action.setBadgeText({ tabId: current.tabId, text: 'TYPE' });
+      let focus = await send('Runtime.evaluate', { expression: FOCUS_EXPRESSION, returnByValue: false });
+      if (focus.result?.value === 'frame') {
+        // A cross-origin frame has focus: attach to frame targets and ask each one.
+        for (const session of await frameSessions(current)) {
+          const to = { tabId: current.tabId, sessionId: session };
+          try {
+            const found = await sendTo(to, 'Runtime.evaluate', { expression: FOCUS_EXPRESSION, returnByValue: false });
+            if (found.result?.objectId) { focus = found; focusTarget = to; current.frame = true; break; }
+          } catch { /* frame navigated away */ }
+        }
       }
-    }
-    current.focusId = focus.result?.objectId;
-    if (!current.focusId) throw Error('Click an editable text field in the page, then start again.');
-    if (current.exact) {
-      const applied = await page('Runtime.callFunctionOn', { objectId: current.focusId, functionDeclaration: EXACT_EDITOR, arguments: [{ value: true }], returnByValue: true });
-      current.editor = applied.result?.value || '';
-      exactOn = Boolean(current.editor);
+      current.focusId = focus.result?.objectId;
+      if (!current.focusId) throw Error('Click an editable text field in the page, then start again.');
+      if (current.exact) {
+        const applied = await page('Runtime.callFunctionOn', { objectId: current.focusId, functionDeclaration: EXACT_EDITOR, arguments: [{ value: true }], returnByValue: true });
+        current.editor = applied.result?.value || '';
+        exactOn = Boolean(current.editor);
+      }
     }
     current.editor ||= '';
     notify();
@@ -168,19 +196,24 @@ async function run(current, text) {
     let due = Date.now();
     for (const unit of units(text, current.cps)) {
       if (current.cancelled) break;
-      // Check focus before every unit. An input already in flight may finish
-      // during a focus change; subsequent input is stopped.
-      const same = await page('Runtime.callFunctionOn', { objectId: current.focusId, functionDeclaration: SAME_FOCUS, returnByValue: true });
-      if (!same.result?.value) throw Error('Focus moved to a different field. Typing stopped.');
-      if (current.cancelled) break;
-      if (current.editor.startsWith('CodeMirror')) {
-        const done = await page('Runtime.callFunctionOn', { objectId: current.focusId, functionDeclaration: API_INSERT, arguments: [{ value: unit }], returnByValue: true });
-        if (!done.result?.value) throw Error('The editor became read-only. Typing stopped.');
-      } else if (unit === '\n') {
-        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      if (engine) {
+        // The content script checks focus itself before inserting.
+        await engine.insert(unit);
       } else {
-        await send('Input.insertText', { text: unit });
+        // Check focus before every unit. An input already in flight may finish
+        // during a focus change; subsequent input is stopped.
+        const same = await page('Runtime.callFunctionOn', { objectId: current.focusId, functionDeclaration: SAME_FOCUS, returnByValue: true });
+        if (!same.result?.value) throw Error('Focus moved to a different field. Typing stopped.');
+        if (current.cancelled) break;
+        if (current.editor.startsWith('CodeMirror')) {
+          const done = await page('Runtime.callFunctionOn', { objectId: current.focusId, functionDeclaration: API_INSERT, arguments: [{ value: unit }], returnByValue: true });
+          if (!done.result?.value) throw Error('The editor became read-only. Typing stopped.');
+        } else if (unit === '\n') {
+          await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        } else {
+          await send('Input.insertText', { text: unit });
+        }
       }
       const count = [...unit].length;
       current.sent += count;
@@ -195,6 +228,7 @@ async function run(current, text) {
     current.error = error.message;
   } finally {
     current.finishing = true;
+    if (engine) await engine.release();
     if (attached) {
       if (exactOn) {
         try { await page('Runtime.callFunctionOn', { objectId: current.focusId, functionDeclaration: EXACT_EDITOR, arguments: [{ value: false }], returnByValue: true }); } catch { /* page gone */ }
@@ -244,9 +278,25 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.tab.active) menuTitle(sender.tab.id);
     return;
   }
+  // Firefox content scripts fall back to the background page's clipboard
+  // access when the page can't write (Chrome's service worker has none).
+  if (message.type === 'clipboard-write' && sender.tab) {
+    if (typeof message.text !== 'string') { respond({ ok: false }); return; }
+    writeClipboard(message.text).then(ok => respond({ ok }), () => respond({ ok: false }));
+    return true;
+  }
+  // The area the content script asked to read (it can't take screenshots).
+  if (message.type === 'ocr-area' && sender.tab?.id !== undefined && sender.frameId === 0) {
+    ocrRect(sender.tab, message).catch(() => {});
+    return;
+  }
   // Only extension pages can start typing or inspect progress.
   if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  if (message.target === 'offscreen') return; // For the offscreen document, not us.
   if (message.type === 'typing-status') { respond(status()); return; }
+  if (message.type === 'sync-status') { syncStatus().then(respond); return true; }
+  if (message.type === 'sync-now') { syncNow().then(respond, error => respond({ error: error.message })); return true; }
+  if (message.type === 'update-status') { updateStatus({ force: Boolean(message.force) }).then(respond, error => respond({ error: error.message })); return true; }
   if (message.type !== 'typing-start') return;
   startTyping(message).then(respond, error => respond({ ok: false, message: error.message }));
   return true;
@@ -272,8 +322,11 @@ function createMenus() {
   chrome.contextMenus.removeAll(() => {
     const pages = ['page', 'frame', 'link', 'image', 'selection'];
     chrome.contextMenus.create({ id: 'copy-plain', title: 'Copy as plain text', contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+    chrome.contextMenus.create({ id: 'copy-markdown', title: 'Copy as Markdown', contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+    chrome.contextMenus.create({ id: 'copy-image-text', title: 'Copy text from image', contexts: ['image'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
     chrome.contextMenus.create({ id: 'copy-element', title: 'Copy text from here', contexts: ['page', 'frame', 'link', 'image'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
     chrome.contextMenus.create({ id: 'pick', title: 'Pick text to copy…', contexts: pages, documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+    chrome.contextMenus.create({ id: 'copy-area', title: 'Copy text from area…', contexts: pages, documentUrlPatterns: ['http://*/*', 'https://*/*'] });
     chrome.contextMenus.create({ id: 'sep', type: 'separator', contexts: pages, documentUrlPatterns: ['http://*/*', 'https://*/*'] });
     chrome.contextMenus.create({ id: 'toggle-site', title: 'Turn Copycat off on this site', contexts: pages, documentUrlPatterns: ['http://*/*', 'https://*/*'] });
   });
@@ -288,6 +341,9 @@ chrome.contextMenus?.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'copy-plain') toFrame(tab, info.frameId ?? 0, { type: 'copy-plain', fallback: info.selectionText });
   else if (info.menuItemId === 'copy-element') toFrame(tab, info.frameId ?? 0, { type: 'copy-element' });
   else if (info.menuItemId === 'pick') toFrame(tab, 0, { type: 'start-picker' });
+  else if (info.menuItemId === 'copy-markdown') toFrame(tab, info.frameId ?? 0, { type: 'copy-markdown', fallback: info.selectionText });
+  else if (info.menuItemId === 'copy-image-text') ocrImage(tab, info.frameId ?? 0);
+  else if (info.menuItemId === 'copy-area') toFrame(tab, 0, { type: 'start-area' });
   else if (info.menuItemId === 'toggle-site') toggleSite(tab);
 });
 chrome.tabs.onActivated.addListener(({ tabId }) => menuTitle(tabId));
@@ -295,12 +351,221 @@ chrome.tabs.onRemoved.addListener(tabId => siteState.delete(tabId));
 chrome.tabs.onActivated.addListener(({ tabId }) => { if (job && job.tabId !== tabId) stop('Switched tabs. Typing stopped.'); });
 chrome.tabs.onUpdated.addListener((tabId, change) => { if (job?.tabId === tabId && (change.status === 'loading' || change.url)) stop('Page changed. Typing stopped.'); });
 chrome.tabs.onRemoved.addListener(tabId => { if (job?.tabId === tabId) stop('Tab closed. Typing stopped.'); });
-chrome.debugger.onDetach.addListener(source => { if (job?.tabId === source.tabId && !job.cancelled && !job.finishing) stop('Debugger disconnected. Typing stopped.'); });
+chrome.debugger?.onDetach.addListener(source => { if (job?.tabId === source.tabId && !job.cancelled && !job.finishing) stop('Debugger disconnected. Typing stopped.'); });
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command === 'stop-typing') stop();
-  if (command === 'toggle-site' || command === 'pick-text') {
+  if (command === 'toggle-site' || command === 'pick-text' || command === 'copy-area') {
     tab ??= (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
     if (!tab?.id) return;
-    if (command === 'toggle-site') toggleSite(tab); else toFrame(tab, 0, { type: 'start-picker' });
+    if (command === 'toggle-site') toggleSite(tab);
+    else toFrame(tab, 0, { type: command === 'pick-text' ? 'start-picker' : 'start-area' });
   }
 });
+
+// ---- Offscreen helper (Chrome) ---------------------------------------------
+// Chrome's service worker has no DOM, clipboard or Web Workers, so OCR and
+// clipboard writes run in an invisible extension page created on demand.
+// Firefox's background page can do both itself.
+let creatingOffscreen = null;
+async function offscreen(message) {
+  if (!(await chrome.offscreen.hasDocument())) {
+    creatingOffscreen ??= chrome.offscreen.createDocument({
+      url: 'offscreen.html',
+      reasons: ['WORKERS', 'CLIPBOARD'],
+      justification: 'Read text from images on this device and copy it to the clipboard.'
+    }).catch(error => { if (!/single offscreen/i.test(error.message)) throw error; }).finally(() => { creatingOffscreen = null; });
+    await creatingOffscreen;
+  }
+  return chrome.runtime.sendMessage({ target: 'offscreen', ...message });
+}
+async function writeClipboard(text) {
+  if (globalThis.navigator?.clipboard?.writeText && typeof document !== 'undefined') {
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  }
+  if (!chrome.offscreen) return false;
+  return Boolean((await offscreen({ type: 'clipboard', text }))?.ok);
+}
+
+// ---- Copy text from images (OCR) -------------------------------------------
+async function recognize(image) {
+  if (globalThis.CopycatOCR) return CopycatOCR.recognize(image); // Firefox background page.
+  const result = await offscreen({ type: 'ocr', image });
+  if (!result?.ok) throw Error(result?.message || 'The text reader failed to start.');
+  return result;
+}
+const tell = (tab, message, ms) => chrome.tabs.sendMessage(tab.id, { type: 'toast', message, ms }, { frameId: 0 }).catch(() => {});
+async function readAndCopy(tab, image) {
+  tell(tab, 'Reading text…', 60000);
+  try {
+    const { text } = await recognize(image);
+    if (!text) { tell(tab, 'No text found there.'); return; }
+    const count = `${[...text].length.toLocaleString('en-US')} characters`;
+    if (await writeClipboard(text)) tell(tab, `Copied ${count} from the image`);
+    // Fall back to the page's own copy (needs the content script's clipboard access).
+    else await chrome.tabs.sendMessage(tab.id, { type: 'copy-text', text, suffix: ' from the image' }, { frameId: 0 });
+  } catch (error) {
+    tell(tab, `Couldn't read the text: ${error.message}`, 4000);
+  }
+}
+// Cut `rect` (CSS pixels of a viewport of `width` CSS pixels) out of a
+// screenshot of the visible tab. Small crops are scaled up for accuracy.
+async function crop(screenshot, rect, width) {
+  const bitmap = await createImageBitmap(await (await fetch(screenshot)).blob());
+  const ratio = bitmap.width / width;
+  const sx = Math.round(rect.x * ratio), sy = Math.round(rect.y * ratio);
+  const sw = Math.max(1, Math.min(bitmap.width - sx, Math.round(rect.width * ratio)));
+  const sh = Math.max(1, Math.min(bitmap.height - sy, Math.round(rect.height * ratio)));
+  const scale = ratio < 2 ? 2 / ratio : 1;
+  const canvas = new OffscreenCanvas(Math.round(sw * scale), Math.round(sh * scale));
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await canvas.convertToBlob({ type: 'image/png' });
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:image/png;base64,${btoa(binary)}`;
+}
+async function ocrRect(tab, { rect, width }) {
+  if (!rect) { tell(tab, 'Scroll the image into view, then try again.'); return; }
+  let screenshot;
+  try {
+    screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+  } catch (error) {
+    tell(tab, "Copycat couldn't see this page. Start again from the right-click menu or the popup.", 4000);
+    return;
+  }
+  await readAndCopy(tab, await crop(screenshot, rect, width));
+}
+async function ocrImage(tab, frameId) {
+  const found = await chrome.tabs.sendMessage(tab.id, { type: 'ocr-image' }, { frameId }).catch(() => null);
+  if (found?.image) return readAndCopy(tab, found.image);
+  if (found?.rect && frameId === 0) return ocrRect(tab, found);
+  tell(tab, found?.message || "Copycat can't read this image. Try Copy text from area… instead.", 4000);
+}
+
+// ---- Update checks (opt-in) -------------------------------------------------
+// Off by default. When on, at most once a day Copycat asks GitHub for the
+// newest release's version number: a plain request with no cookies or data
+// about you. Nothing is downloaded or installed automatically.
+const UPDATE_SOURCES = [
+  // The website's /api/latest can be added here as a second source once deployed.
+  'https://api.github.com/repos/CoolColby23/Copycat/releases/latest'
+];
+const DAY = 24 * 60 * 60 * 1000;
+async function updateStatus({ force = false } = {}) {
+  const current = chrome.runtime.getManifest().version;
+  const stored = await chrome.storage.local.get(null);
+  const settings = normalize(stored);
+  let info = stored.updateInfo && typeof stored.updateInfo === 'object' ? stored.updateInfo : null;
+  const due = !info?.checkedAt || Date.now() - info.checkedAt > DAY;
+  if (force || (settings.updates && due)) {
+    let error = '';
+    for (const source of UPDATE_SOURCES) {
+      try {
+        const response = await fetch(source, { headers: { Accept: 'application/json' }, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+        if (!response.ok) { error = response.status === 404 ? 'No published release found.' : `The update server answered ${response.status}.`; continue; }
+        const release = await response.json();
+        const latest = String(release.tag_name || release.version || '').replace(/^v/i, '');
+        if (!latest) { error = 'The update server sent no version.'; continue; }
+        info = { checkedAt: Date.now(), latest, url: release.html_url || release.notes_url || release.url_page || null };
+        error = '';
+        break;
+      } catch (failure) { error = "Couldn't reach the update server."; }
+    }
+    if (error) info = { ...(info || {}), checkedAt: Date.now(), error };
+    await chrome.storage.local.set({ updateInfo: info });
+  }
+  return {
+    enabled: settings.updates,
+    current,
+    ...(info || {}),
+    available: Boolean(info?.latest && compareVersions(info.latest, current) > 0)
+  };
+}
+chrome.runtime.onStartup?.addListener(() => { updateStatus().catch(() => {}); });
+
+// ---- Settings sync (opt-in) --------------------------------------------------
+// Off by default and switched per device ("sync" in storage.local, never
+// synced). When on, the switches, site rules, typing, theme and update
+// preferences are mirrored through the browser's own sync storage (your
+// Google or Firefox account); Copycat runs no server. storage.local stays the
+// source of truth: local edits are pushed after a short pause, and remote
+// edits are copied into storage.local. Comparing snapshots stops echoes.
+const SYNC_KEYS = new Set(['sites', ...CopycatSettings.SYNCED]);
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let pushTimer = null;
+async function syncLog(info) { await chrome.storage.local.set({ syncInfo: { at: Date.now(), ...info } }); }
+function syncError(error) {
+  const text = String(error?.message || error);
+  if (/QUOTA_BYTES|quota/i.test(text) && !/WRITE_OPERATIONS/i.test(text)) return 'Too many site rules to sync (the browser allows about 100 KB). Remove some rules.';
+  if (/WRITE_OPERATIONS/i.test(text)) return 'Synced too often; trying again in a minute.';
+  return `Sync failed: ${text}`;
+}
+async function pushSync() {
+  pushTimer = null;
+  const local = await chrome.storage.local.get(null);
+  if (local.sync !== true || !chrome.storage.sync) return;
+  const items = CopycatSettings.toSync(local);
+  try {
+    const remote = await chrome.storage.sync.get(null);
+    if (!sameJson(CopycatSettings.fromSync(remote), CopycatSettings.fromSync(items))) {
+      await chrome.storage.sync.set(items);
+      // Shards past the new count are ignored by readers, so removing them second is safe.
+      const stale = Object.keys(remote).filter(key => /^sites\d+$/.test(key) && !(key in items));
+      if (stale.length) await chrome.storage.sync.remove(stale);
+    }
+    await syncLog({ bytes: CopycatSettings.syncBytes(items) });
+  } catch (error) {
+    await syncLog({ error: syncError(error) });
+    if (/WRITE_OPERATIONS/i.test(String(error?.message))) schedulePush(60000);
+  }
+}
+function schedulePush(delay = 1500) {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { pushSync().catch(() => {}); }, delay);
+}
+async function pullSync() {
+  const local = await chrome.storage.local.get(null);
+  if (local.sync !== true || !chrome.storage.sync || pushTimer) return; // A local edit is about to win.
+  const remote = CopycatSettings.fromSync(await chrome.storage.sync.get(null));
+  if (!remote || sameJson(remote, CopycatSettings.fromSync(CopycatSettings.toSync(local)))) return;
+  await chrome.storage.local.set({ version: 2, ...remote });
+}
+// Turning sync on: adopt what's already in the account (from another device),
+// keep this device's site rules alongside, then push the result.
+async function startSync() {
+  if (!chrome.storage.sync) return syncLog({ error: "This browser doesn't support sync." });
+  try {
+    const local = await chrome.storage.local.get(null);
+    const remote = CopycatSettings.fromSync(await chrome.storage.sync.get(null));
+    if (remote) await chrome.storage.local.set({ version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites } });
+    await pushSync();
+  } catch (error) { await syncLog({ error: syncError(error) }); }
+}
+async function syncNow() {
+  const local = await chrome.storage.local.get('sync');
+  if (local.sync !== true) return { enabled: false };
+  clearTimeout(pushTimer); pushTimer = null;
+  try { await pullSync(); } catch (error) { await syncLog({ error: syncError(error) }); }
+  await pushSync();
+  return syncStatus();
+}
+async function syncStatus() {
+  const { sync, syncInfo } = await chrome.storage.local.get(['sync', 'syncInfo']);
+  return { enabled: sync === true, available: Boolean(chrome.storage.sync), ...(syncInfo || {}) };
+}
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === 'sync') { pullSync().catch(() => {}); return; }
+  if (area !== 'local') return;
+  if ('sync' in changes) {
+    if (changes.sync.newValue === true) startSync();
+    else { clearTimeout(pushTimer); pushTimer = null; }
+    return;
+  }
+  if (Object.keys(changes).some(key => SYNC_KEYS.has(key))) {
+    chrome.storage.local.get('sync').then(({ sync }) => { if (sync === true) schedulePush(); });
+  }
+});
+chrome.runtime.onStartup?.addListener(() => { pullSync().catch(() => {}); });

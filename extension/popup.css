@@ -59,10 +59,12 @@ select{font:inherit;font-size:11px;font-weight:600;color:var(--ink);background:v
 footer{display:flex;align-items:center;padding:12px 24px;border-top:1px solid var(--line);font:10px var(--cc-font-mono);color:var(--muted)}
 .version{margin-left:auto}
 .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--cc-success);margin-right:6px}
-.tool-buttons{display:flex;gap:8px}.tool-buttons button{flex:1}
+.tool-buttons{display:flex;gap:8px}.tool-buttons button{flex:1;padding:10px 10px;white-space:nowrap}
+.update{display:block;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--cc-accent-soft);color:var(--cc-text);font-size:12px;font-weight:600;text-decoration:none}
+.update:hover{text-decoration:underline}.update span{color:var(--cc-accent-text)}
 .snippets{margin:0 0 10px}.snippet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
 #snippets{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 #snippets li{display:flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--cc-surface);max-width:100%}
 #snippets button{width:auto;border:0;padding:3px 4px 3px 10px;font-size:11px;font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px 0 0 999px}
 #snippets button.remove{padding:3px 8px 3px 4px;color:var(--muted);border-radius:0 999px 999px 0}
-#snippets .none{font-size:11px;color:var(--muted)}
+#snippets li.none{font-size:11px;color:var(--muted);border:0;background:none;border-radius:0}

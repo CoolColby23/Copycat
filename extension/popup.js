@@ -7,13 +7,13 @@ let settings = normalize();
 let scope = 'global';
 let typingState = { state: 'idle' };
 let snippets = [];
-const KIND_LABEL = { copy: 'copy', select: 'select', menu: 'right-click', paste: 'paste', editor: 'editor paste', autofill: 'autofill field' };
+const KIND_LABEL = { copy: 'copy', select: 'select', menu: 'right-click', paste: 'paste', plain: 'plain-text paste', editor: 'editor paste', autofill: 'autofill field', reveal: 'invisible selection' };
 
 try { $('version').textContent = `v${chrome.runtime.getManifest().version}`; } catch { /* test page */ }
 // Show the picker's real shortcut, which people can change in chrome://extensions/shortcuts.
 chrome.commands?.getAll?.().then(commands => {
   const key = commands.find(command => command.name === 'pick-text')?.shortcut;
-  $('pick').title = key ? `Shortcut: ${key}` : 'Tip: set a shortcut in chrome://extensions/shortcuts';
+  $('pick').title = key ? `Shortcut: ${key}` : 'Tip: set a shortcut in Copycat settings › Customize shortcuts';
 }, () => {});
 for (const cps of SPEEDS) $('speed').append(new Option(speedLabel(cps), cps));
 
@@ -64,6 +64,7 @@ async function loadStats() {
     const found = Object.entries(b.listeners || {}).map(([k, n]) => `${n} ${KIND_LABEL[k]}`);
     if (b.inline) found.push(`${b.inline} inline handler${b.inline === 1 ? '' : 's'}`);
     if (b.css) found.push(`${b.css} no-select style${b.css === 1 ? '' : 's'}`);
+    if (b.hiddenSelection) found.push(`${b.hiddenSelection} invisible-selection style${b.hiddenSelection === 1 ? '' : 's'}`);
     if (b.autocomplete) found.push(`${b.autocomplete} autocomplete-off field${b.autocomplete === 1 ? '' : 's'}`);
     lines.push(found.length ? `Restrictions found: ${found.join(' · ')}.` : 'No copy restrictions detected on this page.');
     if (parts.length) lines.push(`Shielded: ${parts.join(' · ')}.`);
@@ -87,7 +88,7 @@ async function init() {
     $('speed').disabled = false;
     if (!url) {
       $('site').textContent = 'A little out of reach';
-      $('status').textContent = 'Open a regular website. Chrome protects internal pages and its extension store.';
+      $('status').textContent = 'Open a regular website. Your browser protects its internal pages and add-on store.';
       $('status').dataset.locked = '1';
       updateMeta();
       return;
@@ -95,7 +96,7 @@ async function init() {
     host = url.hostname;
     $('site').textContent = host;
     display();
-    for (const id of ['enabled', ...FEATURES, 'reload', 'pick', 'type-start']) $(id).disabled = false;
+    for (const id of ['enabled', ...FEATURES, 'reload', 'pick', 'area', 'type-start']) $(id).disabled = false;
     loadStats();
   } catch (error) { $('error').textContent = `Could not load this page: ${error.message}`; }
 }
@@ -130,6 +131,24 @@ $('pick').addEventListener('click', async () => {
   try { await chrome.tabs.sendMessage(tab.id, { type: 'start-picker' }, { frameId: 0 }); window.close(); }
   catch { $('error').textContent = 'Reload the page first, then try the picker again.'; }
 });
+// Opening the popup lets Copycat take the screenshot this needs (activeTab).
+$('area').addEventListener('click', async () => {
+  try { await chrome.tabs.sendMessage(tab.id, { type: 'start-area' }, { frameId: 0 }); window.close(); }
+  catch { $('error').textContent = 'Reload the page first, then try again.'; }
+});
+
+// Opt-in update checks: the background checks at most once a day.
+chrome.runtime.sendMessage({ type: 'update-status' }).then(info => {
+  if (!info?.available) return;
+  const link = $('update');
+  link.textContent = `Copycat ${info.latest} is available. `;
+  const more = document.createElement('span');
+  more.textContent = 'Get it ›';
+  link.append(more);
+  link.href = info.url || '#';
+  link.hidden = false;
+  link.addEventListener('click', event => { event.preventDefault(); if (info.url) chrome.tabs.create({ url: info.url }); });
+}, () => {});
 
 // ---- Snippets: chrome.storage.session lives in memory and clears when the
 // browser closes. Nothing is written to disk or exported.

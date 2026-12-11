@@ -5,7 +5,7 @@
 <main>
 <section class="steps"><h2>Three things to do first</h2>
   <ol>
-    <li><strong>Pin Copycat.</strong> Open Chrome's puzzle-piece Extensions menu and click the pin next to Copycat, so its switches are one click away.</li>
+    <li><strong>Pin Copycat.</strong> Open the puzzle-piece Extensions menu in the toolbar and pin Copycat, so its switches are one click away.</li>
     <li><strong>Reload tabs you already had open.</strong> Copycat starts in pages loaded after it was installed. If the popup says "not running in this tab yet", press its <em>Reload page</em> button.</li>
     <li><strong>Just use your shortcuts.</strong> Cmd/Ctrl+C, X, V, A and right-click work as usual. Nothing else to learn.</li>
   </ol>
@@ -22,16 +22,18 @@
 </section>
 
 <section><h2>About "Type into page"</h2>
-  <p class="lede">Typing uses Chrome's debugging interface to send real text input, so Chrome shows a <em>"Copycat started debugging this browser"</em> banner while it runs. That is expected; it disappears when typing ends. Press Escape or Cmd/Ctrl+Shift+Y to stop at any time. Your text stays in memory and is never sent anywhere.</p>
+  <p class="lede only-chrome">Typing uses Chrome's debugging interface to send real text input, so Chrome shows a <em>"Copycat started debugging this browser"</em> banner while it runs. That is expected; it disappears when typing ends. Press Escape or Cmd/Ctrl+Shift+Y to stop at any time. Your text stays in memory and is never sent anywhere.</p>
+  <p class="lede only-firefox">Firefox doesn't let extensions use its debugging interface, so Copycat types by inserting text into the field you clicked, a few characters at a time. No banner appears. It works in text boxes, rich-text fields and code editors, but sites that watch for individual key presses may not notice the text. Press Escape or Cmd/Ctrl+Shift+Y to stop at any time. Your text stays in memory and is never sent anywhere.</p>
 </section>
 
 <section><h2>Shortcuts</h2>
   <div class="control"><span><strong>Alt+Shift+K</strong><small>Turn Copycat on or off for the current site</small></span></div>
   <div class="control"><span><strong>Alt+Shift+C</strong><small>Pick text to copy: hover or use arrow keys, then click or press Enter</small></span></div>
+  <div class="control"><span><strong>Alt+Shift+O</strong><small>Copy text from an area of the page, including text in images</small></span></div>
   <div class="control"><span><strong>Cmd/Ctrl+Shift+Y</strong><small>Stop typing</small></span></div>
   <div class="control"><span><strong>Cmd/Ctrl+Enter</strong><small>Start typing from the popup's text box</small></span></div>
   <div class="buttons"><button id="settings">Open settings</button><button id="shortcuts" class="secondary">Customize shortcuts</button></div>
 </section>
 </main>
-<footer>Local only. No analytics, accounts or network requests.</footer>
+<footer>Local only. No analytics or accounts. No network requests unless you turn on update checks.</footer>
 <script src="settings.js"></script><script src="welcome.js"></script></body></html>

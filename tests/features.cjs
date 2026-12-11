@@ -111,6 +111,19 @@ const send = (page, message) => page.evaluate(message => new Promise(resolve => 
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => window.__copycatTest.pickerActive()), false);
     await page.waitForFunction(async () => (await navigator.clipboard.readText()) === 'Text behind a glass overlay.');
+    // Shift+click collects blocks (in page order, toggling off a repeat); a plain click copies them all.
+    await send(page, { type: 'start-picker' });
+    await page.mouse.move(pseudo.x + 5, pseudo.y + pseudo.height / 2);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(pseudo.x + 5, pseudo.y + pseudo.height / 2);
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await page.keyboard.up('Shift');
+    assert.equal(await page.evaluate(() => window.__copycatTest.pickerActive()), true);
+    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()) === 'Text behind a glass overlay.\n\nSecret code 42');
 
     // 1. CodeMirror 6 paste through a page blocker, with undo and read-only.
     const sentence = 'Symmetric encryption is fast and efficient for large data but suffers from difficult secure key distribution and poor scalability for many users.';
@@ -143,6 +156,6 @@ const send = (page, message) => page.evaluate(message => new Promise(resolve => 
     assert.equal(await monaco.evaluate(() => ed.getValue()), '');
 
     assert.deepEqual(errors, []);
-    console.log('Features passed: layered CSS, blocker detection, autofill unlock, plain/element copy, picker (overlay, resize, pseudo, cancel), CodeMirror 6 and real Monaco paste.');
+    console.log('Features passed: layered CSS, blocker detection, autofill unlock, plain/element copy, picker (overlay, resize, pseudo, cancel, Enter, multi-block), CodeMirror 6 and real Monaco paste.');
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

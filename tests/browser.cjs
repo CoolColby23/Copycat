@@ -129,6 +129,13 @@ const fs = require('node:fs');
     await options.locator('#rule-state').selectOption('on');
     await options.locator('#add-rule button').click();
     await options.waitForFunction(()=>window.testStore.sites['www.school.edu']===true);
+    // With two rules, the filter appears and narrows the list.
+    await options.locator('#rule-filter').fill('school');
+    assert.deepEqual(await options.locator('.rules .host').allTextContents(),['www.school.edu']);
+    assert.equal(await options.locator('#rule-count').textContent(),'1 of 2 rules');
+    await options.locator('#rule-filter').fill('zzz');
+    assert.equal(await options.locator('#no-matches').isVisible(),true);
+    await options.locator('#rule-filter').fill('');
     await options.locator('#rule-host').fill('not a domain!');
     await options.locator('#add-rule button').click();
     assert.match(await options.locator('#rule-error').textContent(),/Enter a domain/);
@@ -143,6 +150,6 @@ const fs = require('node:fs');
     await options.locator('#import').setInputFiles({name:'good.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({app:'copycat',paste:false,sites:{'a.com':false}}))});
     await options.waitForFunction(()=>window.testStore.paste===false&&window.testStore.sites['a.com']===false);
     assert.equal(await options.locator('#paste').isChecked(),false);
-    console.log('Browser integration passed: native copy/paste, page blockers, opt-out, CSS, popup scopes/speed/details/autofill/snippets/picker and options page.');
+    console.log('Browser integration passed: native copy/paste, page blockers, opt-out, CSS, popup scopes/speed/details/autofill/snippets/picker and options page (incl. rule filter).');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

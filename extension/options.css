@@ -18,7 +18,7 @@ input[role=switch]:before{content:"";position:absolute;background:var(--cc-surfa
 input[role=switch]:checked{background:var(--cc-accent)}
 input[role=switch]:checked:before{transform:translateX(16px);background:var(--cc-ink-900)}
 :focus-visible{outline:3px solid var(--cc-focus-ring);outline-offset:3px}
-select,input[type=text]{font:inherit;font-size:13px;color:var(--cc-text);background:var(--cc-surface);border:1px solid var(--cc-border-strong);border-radius:8px;padding:6px 8px}
+select,input[type=text],input[type=search]{font:inherit;font-size:13px;color:var(--cc-text);background:var(--cc-surface);border:1px solid var(--cc-border-strong);border-radius:8px;padding:6px 8px}
 button,.button{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:7px 14px;cursor:pointer;border:1px solid transparent;background:var(--cc-accent);color:var(--cc-on-accent);white-space:nowrap}
 button:hover,.button:hover{filter:brightness(1.05)}
 .secondary{background:transparent;color:var(--cc-text);border-color:var(--cc-border-strong)}
@@ -37,3 +37,7 @@ button:hover,.button:hover{filter:brightness(1.05)}
 footer{color:var(--cc-text-muted);font:11px var(--cc-font-mono);padding-bottom:40px}
 @media (max-width:480px){.add-rule{flex-wrap:wrap}.control{align-items:flex-start}}
 footer a{color:var(--cc-accent-text)}
+.rules-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 4px;font:600 12px var(--cc-font-mono);color:var(--cc-text-muted)}
+.rules-head input{width:200px;max-width:60%}
+.firefox .only-chrome,:root:not(.firefox) .only-firefox{display:none}
+a.button{text-decoration:none;display:inline-block}

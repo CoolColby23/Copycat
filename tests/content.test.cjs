@@ -109,8 +109,8 @@ test('reports what was shielded on the page', async () => {
   h.event('copy'); h.event('copy'); h.event('contextmenu'); h.event('keydown',{key:'v',ctrlKey:true});
   const info = await h.stats();
   assert.equal(info.ready, true);
-  assert.deepEqual(plain(info.stats), {copy:2, select:0, menu:1, paste:1, editor:0, autofill:0});
-  assert.deepEqual(plain(info.blockers), {listeners:{}, inline:0, css:0, autocomplete:0});
+  assert.deepEqual(plain(info.stats), {copy:2, select:0, menu:1, paste:1, plain:0, editor:0, autofill:0, reveal:0});
+  assert.deepEqual(plain(info.blockers), {listeners:{}, inline:0, css:0, autocomplete:0, hiddenSelection:0});
 });
 test('plain-text cleanup removes invisible characters and stray whitespace', async () => {
   const h = await harness();

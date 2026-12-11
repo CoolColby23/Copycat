@@ -3,11 +3,36 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const event = () => ({listeners: [], addListener(fn) {this.listeners.push(fn);}, removeListener() {}, async fire(...a) {for (const fn of this.listeners) await fn(...a);}});
-function load(stored = {}) {
+// A browser sync account shared by every device that loads with it.
+function account() {
+  const data = {}, devices = [];
+  const notify = changes => { for (const device of devices) device.storage.onChanged.fire(changes, 'sync'); };
+  return {data, devices, writes: 0, area() {
+    const self = this;
+    return {
+      get: async () => JSON.parse(JSON.stringify(data)),
+      set: async items => {
+        for (const [key, value] of Object.entries(items)) if (key.length + JSON.stringify(value).length > 8192) throw Error('QUOTA_BYTES_PER_ITEM quota exceeded');
+        const changes = {};
+        for (const [key, value] of Object.entries(items)) { changes[key] = {oldValue: data[key], newValue: value}; data[key] = JSON.parse(JSON.stringify(value)); }
+        self.writes++;
+        notify(changes);
+      },
+      remove: async keys => { const changes = {}; for (const key of [].concat(keys)) { changes[key] = {oldValue: data[key]}; delete data[key]; } notify(changes); }
+    };
+  }};
+}
+function load(stored = {}, {firefox = false, sync = null} = {}) {
   const calls = {menus: [], created: [], messages: [], icons: [], updates: []};
+  const onChanged = event();
+  const local = {
+    get: async () => JSON.parse(JSON.stringify(stored)),
+    set: async c => { const changes = {}; for (const [k, v] of Object.entries(c)) { changes[k] = {oldValue: stored[k], newValue: v}; stored[k] = JSON.parse(JSON.stringify(v)); } onChanged.fire(changes, 'local'); },
+    remove: async keys => { const changes = {}; for (const k of [].concat(keys)) { changes[k] = {oldValue: stored[k]}; delete stored[k]; } onChanged.fire(changes, 'local'); }
+  };
   const chrome = {
-    runtime: {id: 'ext', getURL: p => `chrome-extension://ext/${p}`, onMessage: event(), onConnect: event(), onInstalled: event(), lastError: null},
-    storage: {local: {get: async () => JSON.parse(JSON.stringify(stored)), set: async c => Object.assign(stored, c)}},
+    runtime: {id: 'ext', getURL: p => `chrome-extension://ext/${p}`, getManifest: () => ({version: '2.1.0'}), onMessage: event(), onConnect: event(), onInstalled: event(), onStartup: event(), lastError: null},
+    storage: {local, onChanged, ...(sync ? {sync: sync.area()} : {})},
     tabs: {create: async t => calls.created.push(t.url), get: async () => ({}), query: async () => [], sendMessage: async (...a) => calls.messages.push(a),
       onActivated: event(), onUpdated: event(), onRemoved: event()},
     contextMenus: {removeAll: fn => fn(), create: item => calls.menus.push(item), update: (id, props, fn) => { calls.updates.push([id, props.title]); fn?.(); }, onClicked: event()},
@@ -15,7 +40,12 @@ function load(stored = {}) {
     commands: {onCommand: event()},
     debugger: {onDetach: event(), onEvent: event()}
   };
-  const context = vm.createContext({chrome, URL, setTimeout});
+  if (firefox) delete chrome.debugger;
+  if (sync) sync.devices.push(chrome);
+  // Sync waits 1.5 s after an edit before pushing; tests shorten that.
+  const timer = sync ? (fn, ms) => setTimeout(fn, Math.min(ms, 20)) : setTimeout;
+  const context = vm.createContext({chrome, URL, setTimeout: timer, clearTimeout, fetch: (...a) => calls.fetch(...a)});
+  calls.fetch = async () => { throw Error('offline'); };
   context.importScripts = file => vm.runInContext(fs.readFileSync(`extension/${file}`, 'utf8'), context);
   vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
   return {chrome, calls, stored};
@@ -25,7 +55,7 @@ test('install migrates settings, creates menus and opens the welcome page', asyn
   await chrome.runtime.onInstalled.fire({reason: 'install'});
   assert.equal(stored.version, 2);
   assert.equal(stored.menu, false, 'v1 copy switch carried over');
-  assert.deepEqual(calls.menus.map(m => m.id), ['copy-plain', 'copy-element', 'pick', 'sep', 'toggle-site']);
+  assert.deepEqual(calls.menus.map(m => m.id), ['copy-plain', 'copy-markdown', 'copy-image-text', 'copy-element', 'pick', 'copy-area', 'sep', 'toggle-site']);
   assert.deepEqual(calls.created, ['chrome-extension://ext/welcome.html']);
 });
 test('updates from v1 show what is new; later updates stay quiet', async () => {
@@ -69,4 +99,140 @@ test('keyboard commands pick text and toggle the site', async () => {
   assert.equal(stored.sites['news.example.org'], false);
   await chrome.commands.onCommand.fire('pick-text', undefined); // no active tab: ignored
   assert.equal(calls.messages.length, 1);
+});
+test('Firefox manifest: event page, no debugger, host access and an add-on ID', () => {
+  const {firefoxManifest} = require('../scripts/firefox-manifest.cjs');
+  const chromeManifest = JSON.parse(fs.readFileSync('extension/manifest.json', 'utf8'));
+  const ff = firefoxManifest(chromeManifest);
+  assert.deepEqual(ff.background, {scripts: ['settings.js', 'vendor/tesseract/tesseract.min.js', 'ocr.js', 'background.js']});
+  assert.equal(ff.permissions.includes('offscreen'), false);
+  assert.equal(ff.permissions.includes('debugger'), false);
+  assert.equal('minimum_chrome_version' in ff, false);
+  assert.equal('key' in ff, false, 'the Chrome ID key is not shipped to Firefox');
+  assert.ok(chromeManifest.key, 'the Chrome manifest pins its ID');
+  assert.deepEqual(ff.host_permissions, ['http://*/*', 'https://*/*']);
+  assert.match(ff.browser_specific_settings.gecko.id, /^[\w.-]+@[\w.-]+$/);
+  assert.deepEqual(ff.browser_specific_settings.gecko.data_collection_permissions, {required: ['none']});
+  assert.equal(ff.version, chromeManifest.version);
+  assert.ok(chromeManifest.permissions.includes('debugger'), 'the Chrome manifest is left untouched');
+});
+test('without chrome.debugger (Firefox) typing claims the focused field through the content script', async () => {
+  const {chrome, calls} = load({typing: {cps: 0, countdown: 0, exact: true}}, {firefox: true});
+  chrome.tabs.get = async () => ({id: 5, active: true, url: 'https://example.com/'});
+  chrome.tabs.sendMessage = async (...a) => { calls.messages.push(a); return a[1].type === 'typing-claim' ? {ok: true, frameId: 2, editor: ''} : {ok: true}; };
+  const respond = await new Promise(r => chrome.runtime.onMessage.listeners[0]({type: 'typing-start', tabId: 5, text: 'hi'}, {id: 'ext', url: 'chrome-extension://ext/popup.html'}, r));
+  assert.equal(respond.ok, true);
+  for (let i = 0; i < 50 && !calls.messages.some(m => m[1].type === 'typing-release'); i++) await new Promise(r => setTimeout(r, 5));
+  const sent = JSON.parse(JSON.stringify(calls.messages.map(([, message, options]) => [message.type, options?.frameId])));
+  assert.deepEqual(sent, [['typing-claim', null], ['typing-insert', 2], ['typing-release', 2]]);
+});
+test('update checks: off by default, daily when on, manual on request, no cookies', async () => {
+  const {chrome, calls, stored} = load();
+  const ask = force => new Promise(r => chrome.runtime.onMessage.listeners[0]({type: 'update-status', force}, {id: 'ext', url: 'chrome-extension://ext/popup.html'}, r));
+  const requests = [];
+  calls.fetch = async (url, options) => { requests.push([url, options.credentials]); return {ok: true, status: 200, json: async () => ({tag_name: 'v2.3.0', html_url: 'https://github.com/x/releases/v2.3.0'})}; };
+  let info = await ask(false);
+  assert.equal(info.enabled, false);
+  assert.equal(requests.length, 0, 'off by default: no request');
+  stored.updates = true;
+  info = await ask(false);
+  assert.equal(info.available, true);
+  assert.equal(info.latest, '2.3.0');
+  assert.deepEqual(requests, [['https://api.github.com/repos/CoolColby23/Copycat/releases/latest', 'omit']]);
+  await ask(false);
+  assert.equal(requests.length, 1, 'at most once a day');
+  stored.updates = false;
+  info = await ask(true);
+  assert.equal(requests.length, 2, 'Check now works even when automatic checks are off');
+  calls.fetch = async () => ({ok: true, status: 200, json: async () => ({tag_name: 'v2.1.0'})});
+  info = await ask(true);
+  assert.equal(info.available, false, 'same version: nothing to update');
+  calls.fetch = async () => { throw Error('offline'); };
+  info = await ask(true);
+  assert.match(info.error, /reach/);
+  assert.equal(info.latest, '2.1.0', 'keeps the last known version');
+});
+test('version comparison is numeric', () => {
+  const {compareVersions} = (() => { const c = vm.createContext({}); vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), c); return c.CopycatSettings; })();
+  assert.ok(compareVersions('2.10.0', '2.9.9') > 0);
+  assert.ok(compareVersions('v2.1', '2.1.0') === 0);
+  assert.ok(compareVersions('2.0.0', '2.0.1') < 0);
+});
+
+const settle = (ms = 80) => new Promise(r => setTimeout(r, ms));
+test('sync is off by default: nothing reaches the account', async () => {
+  const cloud = account();
+  const {chrome} = load({version: 2, sites: {}}, {sync: cloud});
+  await chrome.storage.local.set({copy: false, sites: {'a.com': false}});
+  await settle();
+  assert.deepEqual(cloud.data, {});
+  assert.equal(cloud.writes, 0);
+});
+test('sync mirrors settings and site rules between two devices, without echo writes', async () => {
+  const cloud = account();
+  const laptop = load({version: 2, theme: 'dark', sites: {'school.edu': false}}, {sync: cloud});
+  const desktop = load({version: 2, sites: {'work.com': true}}, {sync: cloud});
+  await laptop.chrome.storage.local.set({sync: true});
+  await settle();
+  assert.equal(cloud.data.prefs.theme, 'dark');
+  assert.deepEqual(cloud.data.sites0, {'school.edu': false});
+  assert.equal(laptop.stored.syncInfo.error, undefined);
+  // The second device adopts the account's settings and adds its own rules.
+  await desktop.chrome.storage.local.set({sync: true});
+  await settle(150);
+  assert.equal(desktop.stored.theme, 'dark');
+  assert.deepEqual(desktop.stored.sites, {'school.edu': false, 'work.com': true});
+  assert.deepEqual(laptop.stored.sites, {'school.edu': false, 'work.com': true}, 'the first device receives the merged rules');
+  // An edit on one device arrives on the other; removing a rule removes it everywhere.
+  await desktop.chrome.storage.local.set({paste: false, sites: {'work.com': true}});
+  await settle(150);
+  assert.equal(laptop.stored.paste, false);
+  assert.deepEqual(laptop.stored.sites, {'work.com': true});
+  const writes = cloud.writes;
+  await settle(150);
+  assert.equal(cloud.writes, writes, 'applying a remote change does not write it back');
+  // Device-only state stays local.
+  assert.equal('sync' in cloud.data.prefs || 'updateInfo' in cloud.data || 'syncInfo' in cloud.data, false);
+  // Turning sync off on one device stops it there only.
+  await laptop.chrome.storage.local.remove(['sync', 'syncInfo']);
+  await desktop.chrome.storage.local.set({theme: 'light'});
+  await settle(150);
+  assert.equal(laptop.stored.theme, 'dark');
+  assert.equal(cloud.data.prefs.theme, 'light');
+});
+test('many site rules are split across items under the 8 KB limit and read back whole', async () => {
+  const S = (() => { const c = vm.createContext({}); vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), c); return c.CopycatSettings; })();
+  const sites = {};
+  for (let i = 0; i < 1500; i++) sites[`site-number-${i}.example.com`] = i % 3 ? {copy: true, paste: false} : false;
+  const items = S.toSync({version: 2, sites});
+  assert.ok(items.shards > 5);
+  for (const [key, value] of Object.entries(items)) assert.ok(key.length + JSON.stringify(value).length <= 8192, `${key} fits`);
+  assert.deepEqual(S.fromSync(JSON.parse(JSON.stringify(items))).sites, S.normalize({sites}).sites);
+  assert.ok(S.syncBytes(items) < 102400, 'fits the 100 KB total');
+  assert.equal(S.fromSync({}), null, 'an empty account has nothing to adopt');
+  // Shards past the count (left over from a bigger list) are ignored.
+  assert.deepEqual(Object.keys(S.fromSync({prefs: {}, shards: 1, sites0: {'a.com': true}, sites1: {'b.com': true}}).sites), ['a.com']);
+});
+test('shrinking the rule list removes leftover shards; quota errors are reported', async () => {
+  const cloud = account();
+  const many = {};
+  for (let i = 0; i < 600; i++) many[`host-${i}.example.org`] = false;
+  const {chrome, stored} = load({version: 2, sites: many, sync: true}, {sync: cloud});
+  await chrome.runtime.onMessage.listeners[0]({type: 'sync-now'}, {id: 'ext', url: 'chrome-extension://ext/options.html'}, () => {});
+  await settle();
+  assert.ok(cloud.data.shards > 1);
+  await chrome.storage.local.set({sites: {'one.com': true}});
+  await settle();
+  assert.deepEqual(Object.keys(cloud.data).filter(k => k.startsWith('sites')), ['sites0']);
+  // Over the account limit: the error is shown, local settings stay.
+  cloud.area = () => ({get: async () => ({}), set: async () => { throw Error('QUOTA_BYTES quota exceeded'); }, remove: async () => {}});
+  const second = load({version: 2, sites: {'x.com': true}}, {sync: cloud});
+  await second.chrome.storage.local.set({sync: true});
+  await settle();
+  assert.match(second.stored.syncInfo.error, /Too many site rules/);
+  assert.deepEqual(second.stored.sites, {'x.com': true});
+  const status = await new Promise(r => second.chrome.runtime.onMessage.listeners[0]({type: 'sync-status'}, {id: 'ext', url: 'chrome-extension://ext/options.html'}, r));
+  assert.equal(status.enabled, true);
+  assert.match(status.error, /Too many/);
+  assert.ok(stored.syncInfo.bytes > 0);
 });

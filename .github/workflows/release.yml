@@ -5,6 +5,9 @@ name: Release extension
 # - On pull requests, the check job confirms the release would build.
 # - On main, if that version has no GitHub release yet, it zips the extension
 #   folder and publishes release vX.Y.Z with install steps and the changelog.
+#   The release also carries a Firefox zip. If the AMO_JWT_ISSUER and
+#   AMO_JWT_SECRET repository secrets are set (addons.mozilla.org API keys),
+#   Mozilla signs it as an unlisted add-on and a permanent .xpi is attached.
 on:
   push:
     branches: [main]
@@ -15,6 +18,7 @@ on:
       - extension/**
       - CHANGELOG.md
       - scripts/build-release.cjs
+      - scripts/firefox-manifest.cjs
   workflow_dispatch:
 
 permissions:
@@ -38,6 +42,8 @@ jobs:
         run: npm run release:check
       - name: Zip builds
         run: npm run release:build
+      - name: Lint the Firefox build
+        run: npx --yes web-ext@8 lint --source-dir dist/firefox
 
   release:
     needs: check
@@ -72,6 +78,26 @@ jobs:
         id: build
         run: node scripts/build-release.cjs
 
+      - name: Sign for Firefox (when AMO keys are set)
+        if: steps.check.outputs.exists == 'false'
+        id: sign
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "No AMO keys; the release gets the unsigned Firefox zip only."
+            exit 0
+          fi
+          mkdir -p dist/signed
+          npx --yes web-ext@8 sign --channel unlisted \
+            --source-dir "${{ steps.build.outputs.firefox_dir }}" \
+            --artifacts-dir dist/signed \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+          xpi="dist/Copycat-v${{ steps.build.outputs.version }}-firefox.xpi"
+          mv dist/signed/*.xpi "$xpi"
+          echo "xpi=$xpi" >> "$GITHUB_OUTPUT"
+
       - name: Publish release
         if: steps.check.outputs.exists == 'false'
         env:
@@ -79,6 +105,8 @@ jobs:
         run: |
           gh release create "v${{ steps.build.outputs.version }}" \
             "${{ steps.build.outputs.zip }}" \
+            "${{ steps.build.outputs.firefox_zip }}" \
+            ${{ steps.sign.outputs.xpi }} \
             --target "${{ github.sha }}" \
             --title "Copycat v${{ steps.build.outputs.version }}" \
             --notes-file dist/release-notes.md \
