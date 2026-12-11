@@ -1,10 +1,12 @@
-// Fills the download buttons with the newest release.
-// 1. /api/latest (website/api/, a Vercel function) reads the release, with an
-//    optional server-side token for a higher rate limit.
-// 2. If that isn't available (a static preview, or no function deployed), the
-//    page asks GitHub's public API directly.
-// The release workflow attaches Copycat-v<version>.zip (Chrome) and
-// Copycat-v<version>-firefox.zip / .xpi (Firefox) to each release.
+// Download links go straight to GitHub releases. Without JavaScript (or if
+// GitHub's API is unreachable) the button opens the latest release page.
+// With it, this script asks GitHub's public API for the newest release and
+// points the button at the right file for the visitor's browser, with its
+// version, size and "What's new" list.
+// Each release carries Copycat-v<version>.zip (Chrome) and
+// Copycat-v<version>-firefox.zip / .xpi (Firefox), plus copies with fixed
+// names (Copycat-chrome.zip, Copycat-firefox.zip, Copycat-firefox.xpi) that
+// /releases/latest/download/<name> always serves.
 (function () {
   const repo = document.querySelector('meta[name="copycat-repo"]').content.trim();
   const repoUrl = `https://github.com/${repo}`;
@@ -17,13 +19,6 @@
   const meta = document.getElementById('release-meta');
   const other = document.getElementById('download-other');
   const news = document.getElementById('whats-new');
-
-  // Hidden until we know visitors can open the repository.
-  const repoLinks = document.querySelectorAll('[data-repo-link]');
-  repoLinks.forEach((a) => { a.href = repoUrl + (a.dataset.path || ''); });
-  function showRepoLinks(visible) {
-    repoLinks.forEach((a) => { a.hidden = !visible; });
-  }
 
   // Copy buttons for addresses browsers won't open from a web page.
   document.querySelectorAll('[data-copy]').forEach((button) => {
@@ -59,15 +54,14 @@
 
   const kb = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
+  // Keeps the plain link to the latest release page.
   function fallback(message) {
-    btn.removeAttribute('aria-disabled');
-    btn.href = repoLinks.length && !repoLinks[0].hidden ? `${repoUrl}/releases/latest` : '#install-h';
-    label.textContent = 'See install options';
-    meta.textContent = message;
+    btn.href = `${repoUrl}/releases/latest`;
+    label.textContent = 'Download the latest version';
+    if (message) meta.textContent = message;
   }
 
   function show(release) {
-    showRepoLinks(release.repo_public);
     const mine = FIREFOX ? release.firefox : release.chrome;
     const theirs = FIREFOX ? release.chrome : release.firefox;
     if (!mine) {
@@ -75,7 +69,6 @@
       return;
     }
     btn.href = mine.url;
-    btn.removeAttribute('aria-disabled');
     label.textContent = `Download ${release.version} for ${FIREFOX ? 'Firefox' : 'Chrome'}`;
 
     const date = new Date(release.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
@@ -110,7 +103,7 @@
     }
   }
 
-  // GitHub's public API answer, in the same shape as /api/latest.
+  // The parts of GitHub's release answer this page uses.
   function fromGitHub(release) {
     const asset = (test) => {
       const found = (release.assets || []).filter((a) => test(a.name))
@@ -122,11 +115,10 @@
       version: release.tag_name,
       published_at: release.published_at,
       chrome: asset((name) => /^Copycat-v[\d.]+\.zip$/i.test(name)),
-      firefox: asset((name) => /-firefox\.(xpi|zip)$/i.test(name)),
-      firefox_signed: (release.assets || []).some((a) => /-firefox\.xpi$/i.test(a.name)),
+      firefox: asset((name) => /^Copycat-v[\d.]+-firefox\.(xpi|zip)$/i.test(name)),
+      firefox_signed: (release.assets || []).some((a) => /\.xpi$/i.test(a.name)),
       changes: section ? section[1].split('\n').filter((l) => /^\s*[-*] /.test(l)).map((l) => l.replace(/^\s*[-*] /, '').replace(/\*\*|`/g, '').trim()).slice(0, 12) : [],
       notes_url: release.html_url,
-      repo_public: true,
     };
   }
 
@@ -150,15 +142,9 @@
   const cached = readCache();
   if (cached) { show(cached); return; }
 
-  getJson('/api/latest')
-    .catch((err) => {
-      if (err.message === 'none') throw err; // The function answered: no release yet.
-      // No function here: try GitHub directly (works when the repo is public).
-      return getJson(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } }).then(fromGitHub);
-    })
+  getJson(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+    .then(fromGitHub)
     .then((release) => { writeCache(release); show(release); })
-    .catch((err) => {
-      showRepoLinks(false);
-      fallback(err.message === 'none' ? 'No release published yet. Check back soon.' : "Couldn't load the latest version. Try again in a minute.");
-    });
+    // The plain link to the release page still works.
+    .catch((err) => fallback(err.message === 'none' ? 'No release published yet. Check back soon.' : ''));
 })();

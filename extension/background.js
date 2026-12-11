@@ -450,7 +450,7 @@ async function ocrImage(tab, frameId) {
 // newest release's version number: a plain request with no cookies or data
 // about you. Nothing is downloaded or installed automatically.
 const UPDATE_SOURCES = [
-  // The website's /api/latest can be added here as a second source once deployed.
+  // GitHub's public API; the repository is public.
   'https://api.github.com/repos/CoolColby23/Copycat/releases/latest'
 ];
 const DAY = 24 * 60 * 60 * 1000;

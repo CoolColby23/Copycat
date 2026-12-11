@@ -130,18 +130,17 @@ Releases are automatic. To ship a new version:
 
 ## Website
 
-`website/` is a static page plus two small Vercel functions in `website/api/`:
+`website/` is a plain static page with no server code. Its download button goes straight to GitHub:
 
-- `GET /api/latest` returns the newest release's version, date, Chrome and Firefox files and "What's new" bullets.
-- `GET /api/download?browser=chrome|firefox` redirects to that release file.
+- Without JavaScript, or if GitHub's API can't be reached, it opens the [latest release page](https://github.com/CoolColby23/Copycat/releases/latest).
+- Otherwise `main.js` asks GitHub's public API for the newest release, then points the button at the Chrome or Firefox file for the visitor's browser and shows the version, size and "What's new" list.
+- Each release also carries copies with fixed names, so these links always serve the newest build:
+  - `https://github.com/CoolColby23/Copycat/releases/latest/download/Copycat-chrome.zip`
+  - `https://github.com/CoolColby23/Copycat/releases/latest/download/Copycat-firefox.zip`
+  - `https://github.com/CoolColby23/Copycat/releases/latest/download/Copycat-firefox.xpi`, once Mozilla signing is set up
 
-The repository is public, so the functions work without a token. Setting a server-side `GITHUB_TOKEN` is optional: it raises GitHub's rate limit (60 requests an hour per server without one), and would keep downloads working if the repository ever went private again. The token never reaches visitors; downloads are redirects to GitHub's signed file links.
+The fixed-name copies start with the next release; v2.0.0 has only the versioned files.
 
-To deploy on Vercel:
+Host it anywhere that serves static files. On Vercel, set **Root Directory** to `website`; no environment variables are needed.
 
-1. Import the repo. Set **Root Directory** to `website` and leave the framework preset as **Other**.
-2. Optional: create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for **only this repository**, with **Contents: Read-only** and nothing else.
-3. In the Vercel project's **Settings → Environment Variables**, add `GITHUB_TOKEN` (that token) and, if the repository ever moves, `GITHUB_REPO` (`owner/name`).
-4. Redeploy.
-
-Once the repository is public, the token is optional, and the page also works without the functions: it falls back to GitHub's public API. Preview the static page with `python3 -m http.server 8000 -d website` (downloads need the functions, so use `vercel dev` to test those). The popup screenshots in `website/assets/popup-light.png` and `popup-dark.png` come from the real popup: run `npm run website:screenshots` after changing it.
+Preview it with `python3 -m http.server 8000 -d website`. The popup screenshots in `website/assets/popup-light.png` and `popup-dark.png` come from the real popup: run `npm run website:screenshots` after changing it.
