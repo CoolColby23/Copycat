@@ -31,8 +31,13 @@ async function harness(initial = {}, hostname = 'example.com') {
       return stopped;
     }};
 }
-test('restores clipboard, selection, right-click and native shortcuts', async () => {
+test('right-click is left alone by default; the other switches start on', async () => {
   const h = await harness();
+  assert.equal(h.event('contextmenu'), false);
+  for (const type of ['copy','paste','selectstart']) assert.equal(h.event(type), true);
+});
+test('restores clipboard, selection, right-click and native shortcuts', async () => {
+  const h = await harness({version:2, menu:true});
   for (const type of ['copy','cut','paste','contextmenu','selectstart','dragstart']) assert.equal(h.event(type), true);
   for (const key of ['c','x','v','a']) {
     assert.equal(h.event('keydown', {key,ctrlKey:true}), true);
@@ -48,7 +53,7 @@ test('restores clipboard, selection, right-click and native shortcuts', async ()
   assert.deepEqual(plain(h.sent.at(-1)), {type:'site-state', enabled:true});
 });
 test('each feature can be toggled independently and updates live', async () => {
-  const h = await harness({version:2, copy:false});
+  const h = await harness({version:2, copy:false, menu:true});
   h.blockSelection();
   assert.equal(h.event('copy'),false);
   assert.equal(h.event('paste'),true);
@@ -105,12 +110,12 @@ test('custom editor clipboard and shortcut handlers are preserved', async () => 
   assert.equal(h.event('keydown',{target,key:'v',ctrlKey:true}),false);
 });
 test('reports what was shielded on the page', async () => {
-  const h = await harness();
+  const h = await harness({version:2, menu:true});
   h.event('copy'); h.event('copy'); h.event('contextmenu'); h.event('keydown',{key:'v',ctrlKey:true});
   const info = await h.stats();
   assert.equal(info.ready, true);
-  assert.deepEqual(plain(info.stats), {copy:2, select:0, menu:1, paste:1, editor:0, autofill:0});
-  assert.deepEqual(plain(info.blockers), {listeners:{}, inline:0, css:0, autocomplete:0});
+  assert.deepEqual(plain(info.stats), {copy:2, select:0, menu:1, paste:1, plain:0, editor:0, autofill:0, reveal:0});
+  assert.deepEqual(plain(info.blockers), {listeners:{}, inline:0, css:0, autocomplete:0, hiddenSelection:0});
 });
 test('plain-text cleanup removes invisible characters and stray whitespace', async () => {
   const h = await harness();

@@ -3,6 +3,7 @@
 <body>
 <header><img src="icons/icon-48.png" width="40" height="40" alt=""><div class="brand"><h1>Copycat</h1><p>Your clipboard, your call.</p></div><button id="options" class="icon-button" title="All settings" aria-label="Open all settings">⚙</button></header>
 <main>
+<a class="update" id="update" href="#" hidden></a>
 <section class="site-card">
   <div class="eyebrow">THIS WEBSITE</div>
   <h2 id="site">Checking this page…</h2>
@@ -21,16 +22,17 @@
 <label class="control"><span><strong>Select text</strong><small>Highlighting, dragging and select-all</small></span><input id="select" type="checkbox" role="switch" disabled></label>
 <label class="control"><span><strong>Right-click</strong><small>Bring back the context menu</small></span><input id="menu" type="checkbox" role="switch" disabled></label>
 <label class="control"><span><strong>Paste</strong><small>Put your words where they belong</small></span><input id="paste" type="checkbox" role="switch" disabled></label>
+<label class="control"><span><strong>Plain-text paste</strong><small>Drop formatting when you paste into rich editors</small></span><input id="plain" type="checkbox" role="switch" disabled></label>
 <label class="control"><span><strong>Autofill</strong><small>Undo autocomplete="off" so your browser can fill forms</small></span><input id="autofill" type="checkbox" role="switch" disabled></label>
 <div class="row-actions"><p class="hint" id="scope-hint">Changes apply on every site without its own rule.</p><button id="reset-site" class="link" hidden>Reset this site</button></div>
-<div class="tool-buttons"><button id="pick" disabled>Pick text to copy <span aria-hidden="true">⌖</span></button><button id="reload" disabled>Reload page <span aria-hidden="true">↻</span></button></div>
+<div class="tool-buttons"><button id="pick" title="Shortcut: Alt+Shift+C" disabled>Pick text <span aria-hidden="true">⌖</span></button><button id="area" title="Drag over text, even text in images. Shortcut: Alt+Shift+O" disabled>Read area <span aria-hidden="true">⬚</span></button><button id="reload" disabled>Reload <span aria-hidden="true">↻</span></button></div>
 
 <section class="typing">
   <div class="typing-head"><h2>Type into page</h2><select id="speed" aria-label="Typing speed" disabled></select></div>
   <label for="type-text" class="sr-only">Text to type</label>
   <textarea id="type-text" maxlength="20000" rows="4" placeholder="Put your text here…"></textarea>
   <p class="meta" id="type-meta">0 characters</p>
-  <div class="snippets" id="snippets-box" hidden><div class="snippet-head"><span class="eyebrow">SNIPPETS · THIS SESSION</span><button id="snippet-save" class="link" title="Kept in memory until Chrome closes" disabled>Save current text</button></div><ul id="snippets"></ul></div>
+  <div class="snippets" id="snippets-box" hidden><div class="snippet-head"><span class="eyebrow">SNIPPETS · THIS SESSION</span><button id="snippet-save" class="link" title="Kept in memory until the browser closes" disabled>Save current text</button></div><ul id="snippets"></ul></div>
   <div class="progress" id="progress" hidden><div id="progress-bar"></div></div>
   <div class="typing-buttons"><button id="type-start" disabled>Start</button><button id="type-stop" disabled>Stop</button></div>
   <p id="type-status" role="status">Start, then click the destination field. Escape or Cmd/Ctrl+Shift+Y stops.</p>

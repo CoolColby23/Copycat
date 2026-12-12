@@ -2,6 +2,29 @@
 
 Each GitHub release's notes come from its section below. To ship a release, run `npm run release:bump -- x.y.z` (or edit `"version"` in `extension/manifest.json` yourself and add a `## [x.y.z]` section here), write the notes, and push to `main`.
 
+## [3.0.0]
+
+**One-time change for Chrome:** Copycat now has a fixed extension ID, so Chrome treats this version as a new extension and settings saved by earlier copies aren't carried over. Before updating, use **Export** in settings; afterwards, use **Import**. From now on the ID stays the same wherever the folder is. The install steps below explain it.
+
+- **Right-click is now off by default.** Few sites block the context menu, and leaving it alone avoids clashing with sites that draw their own. Turn on *Right-click* in the popup for a site that blocks it. Settings you import or sync keep your own choice.
+- **Firefox**: Copycat now has a Firefox build (Firefox 128 or newer), from the same code. Releases include a Firefox zip, plus a signed .xpi when Mozilla signing is set up. In Firefox, *Type into page* inserts text directly instead of using a debugger, so no banner appears.
+- **Copy text from images**: right-click an image, or use *Copy text from area…* (right-click menu, the popup's **Read area** button, or Alt+Shift+O) and drag over any part of the page. The text is read on your device by a bundled OCR engine (English) and copied. Nothing is uploaded. Tight crops get a margin, white text on transparent images is read on a dark backdrop, unsure results are retried at a larger size, columns stay apart, and noise specks are dropped.
+- **Picker shortcut**: Alt+Shift+C starts *Pick text to copy* on the current page. The picker starts under your mouse pointer, Enter copies the highlighted block, and the highlight follows the page as it scrolls.
+- **Pick several blocks**: in the picker, Shift+click (or Shift+Enter) adds a block, and clicking it again removes it. A plain click or Enter copies them all in page order, separated by blank lines.
+- **Copy as Markdown**: right-click a selection, or press M in the picker. Keeps headings, links, lists, code blocks and tables.
+- **Plain-text paste** (off by default, per site): pasting into rich editors drops fonts, colors and links. Uses only the paste you started; the clipboard is never read.
+- **Invisible selections**: on pages that make highlighted text transparent, Copycat shows the selection again.
+- **Sync across devices** (off by default, per device): switches, site rules, typing preferences, theme and update setting follow you through your browser's own sync (Google account in Chrome, Mozilla account in Firefox). Snippets and typed text never sync. A change you just made always wins over an older copy from the account, and *Sync now* stops instead of overwriting the account when it can't read it.
+- **Update checks** (off by default): once a day, Copycat can ask GitHub for the newest version number and tell you in the popup when one is out. *Check now* is in settings.
+- **Filter site rules**: the settings page has a filter box once you have two or more site rules.
+- In Chrome, copy tools fall back to an offscreen helper page when a page can't write to the clipboard.
+- Fixed text selection on pages where only a parent element blocks it. Firefox reports those children differently, so Copycat missed them.
+- Fixed an empty bar at the top of the popup, and the "Get the new version" link and rule filter showing on the settings page when they should be hidden.
+- Fixed the empty snippets note in the popup, which was drawn as a cramped pill.
+- *Read area* now closes an open picker first instead of doing nothing, and the picker closes an open area selector.
+- Dragging past the edge of the window while reading an area now stops at the edge.
+- *Customize shortcuts* in Firefox 128–136, which can't open the shortcut editor for add-ons, now says where to find it.
+
 ## [2.0.0]
 
 **Requires Chrome 125 or newer.** Chrome will ask you to approve two new permissions: right-click menu items, and writing text you chose to copy to the clipboard.

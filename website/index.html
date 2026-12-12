@@ -4,9 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Copycat: copy and paste, back where it belongs</title>
-  <meta name="description" content="A small, local-only Chrome extension that restores copy, paste, text selection and right-click on websites that block them.">
-  <!-- The GitHub repository whose latest release this page links to (owner/name). -->
-  <meta name="copycat-repo" content="OWNER/Copycat">
+  <meta name="description" content="A small, local-only browser extension for Chrome and Firefox that restores copy, paste, text selection and right-click on websites that block them.">
+  <!-- The GitHub repository whose releases this page offers (owner/name).
+       Download links go straight to its GitHub releases; main.js fills in the
+       version and file size from GitHub's public API. -->
+  <meta name="copycat-repo" content="CoolColby23/Copycat">
+  <meta name="theme-color" content="#fff8f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e1b2e" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Copycat: copy and paste, back where it belongs">
+  <meta property="og:description" content="A free, local-only browser extension for Chrome and Firefox that restores copy, paste, text selection and right-click on websites that block them.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="styles.css">
@@ -18,7 +25,7 @@
       <img class="logo logo-light" src="assets/copycat-lockup.svg" alt="Copycat" width="176" height="40">
       <img class="logo logo-dark" src="assets/copycat-lockup-reversed.svg" alt="" width="176" height="40">
     </a>
-    <a class="nav-link" data-repo-link href="#">GitHub</a>
+    <a class="nav-link" href="https://github.com/CoolColby23/Copycat">GitHub</a>
   </header>
 
   <main>
@@ -26,49 +33,133 @@
       <img class="mark logo-light" src="assets/copycat-mark.svg" alt="" width="96" height="96">
       <img class="mark logo-dark" src="assets/copycat-mark-reversed.svg" alt="" width="96" height="96">
       <h1>Copy and paste, back where it belongs.</h1>
-      <p class="lede">Copycat is a small Chrome extension that puts copy, paste, text selection and right-click back on sites that block them. One switch per site. Nothing leaves your browser.</p>
+      <p class="lede">Copycat is a small extension for Chrome and Firefox that puts copy, paste, text selection and right-click back on sites that block them. One switch per site. Nothing leaves your browser.</p>
 
       <div class="download" aria-live="polite">
-        <a class="btn" id="download-btn" href="#" aria-disabled="true">
+        <a class="btn" id="download-btn" href="https://github.com/CoolColby23/Copycat/releases/latest">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span id="download-label">Finding the latest version…</span>
+          <span id="download-label">Download the latest version</span>
         </a>
-        <p class="meta" id="release-meta">&nbsp;</p>
+        <p class="meta" id="release-meta">Free and open source · <a href="https://github.com/CoolColby23/Copycat/releases">All releases</a></p>
+        <p class="meta" id="download-other" hidden><a href="#"></a></p>
+        <details class="whats-new" id="whats-new" hidden><summary>What's new</summary><ul></ul></details>
+        <p class="browser-note" id="browser-note" hidden></p>
+      </div>
+    </section>
+
+    <section class="showcase" aria-labelledby="showcase-h">
+      <picture class="shot">
+        <source srcset="assets/popup-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="assets/popup-light.png" alt="The Copycat popup on quiz.example.edu: Copycat is on, the restrictions it found and shielded, switches for copy, select text, right-click, paste and autofill, and the Type into page box." width="360" height="1180" loading="lazy">
+      </picture>
+      <div class="showcase-text">
+        <h2 id="showcase-h">One click to see what a site is blocking</h2>
+        <ul class="ticks">
+          <li><strong>See what's going on.</strong> The popup lists the copy restrictions it found on the page and how many it stopped.</li>
+          <li><strong>Choose per site.</strong> Flip one switch for this site only, or change the default for everywhere.</li>
+          <li><strong>Grab stubborn text.</strong> Pick any block on the page, even one hidden behind an invisible overlay.</li>
+          <li><strong>Type where paste is blocked.</strong> Copycat types your text into the field at the speed you choose.</li>
+        </ul>
       </div>
     </section>
 
     <section class="card" aria-labelledby="install-h">
-      <h2 id="install-h">Install in Chrome</h2>
+      <h2 id="install-h">Install</h2>
+      <div class="install-grid">
+      <div class="install install-chrome">
+      <h3>Chrome, Edge or Brave</h3>
       <ol class="steps">
         <li>Download the zip above and unzip it.</li>
-        <li>Open <code>chrome://extensions</code>.</li>
+        <li>Open <code>chrome://extensions</code> <button type="button" class="copy-btn" data-copy="chrome://extensions">Copy</button><span class="copy-hint">Chrome doesn't open this link from web pages, so paste it into the address bar.</span></li>
         <li>Turn on <strong>Developer mode</strong> (top-right corner).</li>
         <li>Click <strong>Load unpacked</strong> and pick the unzipped <strong>Copycat</strong> folder (the one with <code>manifest.json</code> in it).</li>
         <li>Pin Copycat from the puzzle-piece menu, then reload any tabs that were already open.</li>
       </ol>
       <p class="note">Keep the folder somewhere permanent. Chrome loads the extension from that spot.</p>
       <p class="note"><strong>Updating?</strong> Replace the old folder's files with the new ones, then click the reload icon on Copycat's card in <code>chrome://extensions</code>. Your settings are kept.</p>
+      </div>
+      <div class="install install-firefox">
+      <h3>Firefox <span class="soft">128 or newer</span></h3>
+      <p class="note">Download the Firefox version above. What you get depends on whether this release was signed by Mozilla:</p>
+      <ul class="steps">
+        <li><strong>A .xpi file</strong> (signed): open it in Firefox and click <strong>Add</strong>. It stays installed and updates the same way.</li>
+        <li><strong>A .zip file</strong> (unsigned): open <code>about:debugging#/runtime/this-firefox</code> <button type="button" class="copy-btn" data-copy="about:debugging#/runtime/this-firefox">Copy</button>, click <strong>Load Temporary Add-on…</strong> and pick the zip. It stays until Firefox restarts.</li>
+      </ul>
+      <p class="note">In Firefox, <em>Type into page</em> puts text straight into the field instead of using the browser's debugger, so no banner appears.</p>
+      </div>
+      </div>
     </section>
 
-    <section class="features" aria-label="What Copycat does">
-      <div class="feature">
-        <h3>Per-site switches</h3>
-        <p>Turn copy, selection, right-click and paste on or off everywhere, or just for this site.</p>
+    <section class="features" aria-labelledby="features-h">
+      <h2 id="features-h" class="section-title">What it does</h2>
+      <div class="feature-grid">
+        <div class="feature">
+          <h3>Per-site switches</h3>
+          <p>Copy, selection, right-click, paste and autofill each get their own switch, for every site or just this one. A rule on a domain covers its subdomains.</p>
+        </div>
+        <div class="feature">
+          <h3>Copy tools on right-click</h3>
+          <p><em>Copy as plain text</em> strips formatting and invisible characters. <em>Copy text from here</em> grabs text even behind transparent overlays.</p>
+        </div>
+        <div class="feature">
+          <h3>Pick any text</h3>
+          <p>Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>, hover a block, then click or press <kbd>Enter</kbd> to copy it. Arrow keys grow or shrink the selection.</p>
+        </div>
+        <div class="feature">
+          <h3>Copy text from images</h3>
+          <p>Right-click an image, or drag over any part of the page with <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>. The text is read on your computer, never uploaded.</p>
+        </div>
+        <div class="feature">
+          <h3>Copy as Markdown</h3>
+          <p>Keep headings, links, lists, code blocks and tables when you copy into notes, docs or chat. Or paste as plain text into rich editors.</p>
+        </div>
+        <div class="feature">
+          <h3>Works in code editors</h3>
+          <p>Paste into Ace, CodeMirror 5 and 6, and Monaco through the editor itself, so undo still works.</p>
+        </div>
+        <div class="feature">
+          <h3>Type into stubborn fields</h3>
+          <p>When a field refuses paste, Copycat can type your text at the speed you choose, even inside embedded frames.</p>
+        </div>
+        <div class="feature">
+          <h3>Local only</h3>
+          <p>No account, no analytics, no servers. Your settings stay in your browser, and typed text is never saved.</p>
+        </div>
       </div>
-      <div class="feature">
-        <h3>Works in code editors</h3>
-        <p>Paste into Ace, CodeMirror 5 and Monaco through the editor itself, so undo still works.</p>
-      </div>
-      <div class="feature">
-        <h3>Local only</h3>
-        <p>No account, no analytics, no servers. Your settings stay in your browser.</p>
-      </div>
+    </section>
+
+    <section class="faq" aria-labelledby="faq-h">
+      <h2 id="faq-h" class="section-title">Questions</h2>
+      <details>
+        <summary>Does Copycat read my clipboard or send anything anywhere?</summary>
+        <p>No. Copycat only stops pages from blocking the shortcuts you already use. It has no analytics, reads text in images on your own computer, and only writes to the clipboard when you pick one of its copy tools. Its only network request is an optional once-a-day update check, which is off unless you turn it on. Optional settings sync goes through your browser's own sync, not a Copycat server.</p>
+      </details>
+      <details>
+        <summary>Why does Chrome say Copycat "started debugging this browser"?</summary>
+        <p>In Chrome, <em>Type into page</em> uses the browser's debugging interface to send real keystrokes, so Chrome shows that banner while a run is going. It goes away when typing ends. Press <kbd>Esc</kbd> to stop at any time. Nothing else in Copycat uses it, and Firefox never shows it, because there Copycat types without the debugger.</p>
+      </details>
+      <details>
+        <summary>Why do I have to turn on Developer mode?</summary>
+        <p>Copycat isn't in the Chrome Web Store yet, so Chrome loads it as an unpacked extension, which needs Developer mode. In Firefox, a signed .xpi installs normally with no extra steps.</p>
+      </details>
+      <details>
+        <summary>Is there anything it can't unlock?</summary>
+        <p>Browser settings pages, the extension stores and the built-in PDF viewer can't be changed by any extension. Copycat also can't unlock read-only fields or change what a server allows. Reading text from images works best on clear printed text; handwriting doesn't read well.</p>
+      </details>
+      <details>
+        <summary>Can my settings follow me to another computer?</summary>
+        <p>Yes. Turn on <strong>Sync</strong> in Copycat's settings on each computer. Your switches, site rules and preferences then travel with your Google account in Chrome or your Mozilla account in Firefox. Snippets and typed text stay on the device, and Chrome and Firefox keep separate copies.</p>
+      </details>
+      <details>
+        <summary>A site broke after I turned Copycat on. What now?</summary>
+        <p>Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> or use the popup to turn Copycat off for that site. Your other sites aren't affected.</p>
+      </details>
     </section>
   </main>
 
   <footer class="foot">
-    <span>Copycat is free and open source.</span>
-    <a data-repo-link data-path="/releases" href="#">All releases</a>
+    <span>Copycat is free. No accounts, no tracking.</span>
+    <a href="https://github.com/CoolColby23/Copycat/releases">All releases</a>
   </footer>
 </body>
 </html>

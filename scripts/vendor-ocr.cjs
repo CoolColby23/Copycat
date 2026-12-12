@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// Copies the OCR engine (Tesseract.js, Apache-2.0) into extension/vendor/tesseract/
+// so "Copy text from image" runs fully offline. Files are copied unmodified
+// from node_modules; run `npm run vendor:ocr` after updating the packages.
+//   tesseract.min.js       main-thread API (creates the worker)
+//   worker.min.js          the Web Worker
+//   core/…simd-lstm.wasm.js  the WebAssembly engine (LSTM only, SIMD)
+//   lang/eng.traineddata.gz  English model (best_int)
+const fs = require('fs');
+const path = require('path');
+
+const root = path.resolve(__dirname, '..');
+const out = path.join(root, 'extension', 'vendor', 'tesseract');
+const from = (pkg, file) => path.join(path.dirname(require.resolve(`${pkg}/package.json`)), file);
+
+const files = [
+  [from('tesseract.js', 'dist/tesseract.min.js'), 'tesseract.min.js'],
+  [from('tesseract.js', 'dist/worker.min.js'), 'worker.min.js'],
+  [from('tesseract.js', 'LICENSE.md'), 'LICENSE-tesseract.js.md'],
+  [from('tesseract.js-core', 'tesseract-core-simd-lstm.wasm.js'), 'core/tesseract-core-simd-lstm.wasm.js'],
+  [from('tesseract.js-core', 'LICENSE'), 'core/LICENSE'],
+  [from('@tesseract.js-data/eng', '4.0.0_best_int/eng.traineddata.gz'), 'lang/eng.traineddata.gz'],
+];
+
+fs.rmSync(out, { recursive: true, force: true });
+for (const [source, target] of files) {
+  if (!fs.existsSync(source)) {
+    console.error(`vendor-ocr: missing ${source}. Run npm install first.`);
+    process.exit(1);
+  }
+  fs.mkdirSync(path.dirname(path.join(out, target)), { recursive: true });
+  fs.copyFileSync(source, path.join(out, target));
+}
+const versions = ['tesseract.js', 'tesseract.js-core', '@tesseract.js-data/eng']
+  .map((pkg) => `${pkg}@${require(`${pkg}/package.json`).version}`).join('\n');
+fs.writeFileSync(path.join(out, 'VERSIONS.txt'), `${versions}\n`);
+console.log(`vendor-ocr: copied ${files.length} files to ${path.relative(root, out)}\n${versions}`);
