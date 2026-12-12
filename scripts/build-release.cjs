@@ -14,8 +14,9 @@ const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8'));
 const version = manifest.version;
-// The zip always unpacks to "Copycat": Chrome identifies an unpacked extension
-// by its folder path, so updating in place keeps the same extension and settings.
+// The zip always unpacks to "Copycat". Since 3.0.0 the manifest "key" fixes the
+// extension ID, so settings survive updates wherever the folder lives. Before
+// that, Chrome derived the ID from the folder path.
 const folderName = 'Copycat';
 const zipName = `Copycat-v${version}.zip`;
 const firefoxZipName = `Copycat-v${version}-firefox.zip`;
@@ -56,11 +57,13 @@ const install = `## Install in Chrome${minChrome ? ` (version ${minChrome} or ne
 
 ## Update from an earlier version
 
-1. Unzip the new version and replace the contents of your existing **${folderName}** folder with the new files. Keep the same folder location.
-2. Open \`chrome://extensions\` and click the reload icon on Copycat's card. Accept any new permissions Chrome asks for.
+**Coming from a version before 3.0.0?** Copycat now has a fixed extension ID, so Chrome sees this version as a new extension and your old settings and site rules don't carry over. Before updating, open Copycat's settings page and click **Export**. Afterwards, click **Import** and pick that file. You only need to do this once.
+
+1. Unzip the new version and replace the contents of your existing **${folderName}** folder with the new files.
+2. Open \`chrome://extensions\` and click the reload icon on Copycat's card. Accept any new permissions Chrome asks for. (Coming from before 3.0.0, remove the old Copycat card and click **Load unpacked** instead.)
 3. Reload your open tabs.
 
-Replacing the files in place keeps your settings and site rules. If you load the new version from a different folder instead, Chrome treats it as a new extension and your settings start fresh. To be safe, use **Export** in Copycat's settings page before updating.
+From 3.0.0 on, updates keep your settings and site rules, even if you load the new version from a different folder.
 
 ## Firefox (version ${MIN_FIREFOX.replace(/\.0$/, '')} or newer)
 

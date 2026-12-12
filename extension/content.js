@@ -451,8 +451,12 @@
   }
 
   let area = null;
+  // Returns whether the area selector is showing. An open picker is closed
+  // first, so the popup's Read area button never leaves it stranded.
   function startArea() {
-    if (area || picker || !document.documentElement) return;
+    if (area) return true;
+    if (!document.documentElement) return false;
+    if (picker) stopPicker();
     const host = document.createElement('div');
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;cursor:crosshair;touch-action:none';
     const shadow = host.attachShadow({ mode: 'closed' });
@@ -491,6 +495,7 @@
     for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, handler, true);
     window.addEventListener('keydown', keydown, true);
     area = { host, keydown };
+    return true;
   }
   function stopArea() {
     if (!area) return;
@@ -615,8 +620,7 @@
         return true;
       case 'start-area':
         if (!top) return;
-        startArea();
-        respond({ ok: true });
+        respond({ ok: startArea() });
         return;
       case 'toast':
         if (!top) return;

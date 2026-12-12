@@ -133,8 +133,11 @@ $('pick').addEventListener('click', async () => {
 });
 // Opening the popup lets Copycat take the screenshot this needs (activeTab).
 $('area').addEventListener('click', async () => {
-  try { await chrome.tabs.sendMessage(tab.id, { type: 'start-area' }, { frameId: 0 }); window.close(); }
-  catch { $('error').textContent = 'Reload the page first, then try again.'; }
+  let reply;
+  try { reply = await chrome.tabs.sendMessage(tab.id, { type: 'start-area' }, { frameId: 0 }); }
+  catch { $('error').textContent = 'Reload the page first, then try again.'; return; }
+  if (reply?.ok) window.close();
+  else $('error').textContent = "Couldn't start the area selector on this page. Reload it, then try again.";
 });
 
 // Opt-in update checks: the background checks at most once a day.

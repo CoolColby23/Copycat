@@ -22,7 +22,7 @@ function account() {
     };
   }};
 }
-function load(stored = {}, {firefox = false, sync = null} = {}) {
+function load(stored = {}, {firefox = false, sync = null, holdPushes = false} = {}) {
   const calls = {menus: [], created: [], messages: [], icons: [], updates: []};
   const onChanged = event();
   const local = {
@@ -43,7 +43,8 @@ function load(stored = {}, {firefox = false, sync = null} = {}) {
   if (firefox) delete chrome.debugger;
   if (sync) sync.devices.push(chrome);
   // Sync waits 1.5 s after an edit before pushing; tests shorten that.
-  const timer = sync ? (fn, ms) => setTimeout(fn, Math.min(ms, 20)) : setTimeout;
+  // holdPushes keeps a scheduled push waiting, as during the real pause.
+  const timer = holdPushes ? () => 1 : sync ? (fn, ms) => setTimeout(fn, Math.min(ms, 20)) : setTimeout;
   const context = vm.createContext({chrome, URL, setTimeout: timer, clearTimeout, fetch: (...a) => calls.fetch(...a)});
   calls.fetch = async () => { throw Error('offline'); };
   context.importScripts = file => vm.runInContext(fs.readFileSync(`extension/${file}`, 'utf8'), context);
@@ -235,4 +236,40 @@ test('shrinking the rule list removes leftover shards; quota errors are reported
   assert.equal(status.enabled, true);
   assert.match(status.error, /Too many/);
   assert.ok(stored.syncInfo.bytes > 0);
+});
+const syncNow = chrome => new Promise(r => chrome.runtime.onMessage.listeners[0]({type: 'sync-now'}, {id: 'ext', url: 'chrome-extension://ext/options.html'}, r));
+test('Sync now right after an edit pushes the edit instead of pulling the older account copy', async () => {
+  const cloud = account();
+  const S = (() => { const c = vm.createContext({}); vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), c); return c.CopycatSettings; })();
+  Object.assign(cloud.data, JSON.parse(JSON.stringify(S.toSync({version: 2, sites: {'a.com': false}}))));
+  const {chrome, stored} = load({version: 2, sync: true, sites: {'a.com': false}}, {sync: cloud, holdPushes: true});
+  await chrome.storage.local.set({sites: {'a.com': false, 'new.com': false}});
+  await settle();
+  await syncNow(chrome);
+  assert.deepEqual(stored.sites, {'a.com': false, 'new.com': false}, 'the new rule is kept');
+  assert.deepEqual(cloud.data.sites0, {'a.com': false, 'new.com': false}, 'and reaches the account');
+});
+test('Sync now stops when the account cannot be read, so nothing stale is pushed', async () => {
+  const cloud = account();
+  let writes = 0, reads = 0;
+  // Only the first read fails; a push that read again would then overwrite the account.
+  cloud.area = () => ({get: async () => { if (!reads++) throw Error('Sync is unavailable'); return {}; }, set: async () => { writes++; }, remove: async () => {}});
+  const {chrome, stored} = load({version: 2, sync: true, sites: {'old.com': true}}, {sync: cloud});
+  const status = await syncNow(chrome);
+  assert.equal(writes, 0);
+  assert.match(stored.syncInfo.error, /Sync is unavailable/);
+  assert.match(status.error, /Sync is unavailable/);
+});
+test('a pull is dropped when the settings change while the account is being read', async () => {
+  const cloud = account();
+  const remote = {prefs: {theme: 'light'}, shards: 1, sites0: {'remote.com': true}};
+  let stored;
+  // The user saves a rule while the account read is in flight.
+  cloud.area = () => ({get: async () => { stored.sites = {'mine.com': false}; return JSON.parse(JSON.stringify(remote)); }, set: async () => {}, remove: async () => {}});
+  let chrome;
+  ({chrome, stored} = load({version: 2, sync: true, sites: {}}, {sync: cloud, holdPushes: true}));
+  await chrome.storage.onChanged.fire({prefs: {newValue: remote.prefs}}, 'sync');
+  await settle();
+  assert.deepEqual(stored.sites, {'mine.com': false}, 'the newer local edit survives');
+  assert.notEqual(stored.theme, 'light');
 });

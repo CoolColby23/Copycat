@@ -113,7 +113,11 @@ refreshSync();
 $('update-link').addEventListener('click', event => { event.preventDefault(); chrome.tabs.create({ url: $('update-link').href }); });
 chrome.runtime.sendMessage?.({ type: 'update-status' })?.then(showUpdate, () => {});
 CopycatSettings.applyBrowser();
-$('shortcuts').addEventListener('click', () => CopycatSettings.openShortcuts());
+$('shortcuts').addEventListener('click', async () => {
+  const help = await CopycatSettings.openShortcuts();
+  $('shortcuts-help').textContent = help;
+  $('shortcuts-help').hidden = !help;
+});
 $('rule-filter').addEventListener('input', render);
 function parseHost(raw) {
   let value = raw.trim().toLowerCase();

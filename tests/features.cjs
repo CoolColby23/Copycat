@@ -124,6 +124,11 @@ const send = (page, message) => page.evaluate(message => new Promise(resolve => 
     assert.equal(await page.evaluate(() => window.__copycatTest.pickerActive()), true);
     await page.mouse.click(box.x + 20, box.y + box.height / 2);
     await page.waitForFunction(async () => (await navigator.clipboard.readText()) === 'Text behind a glass overlay.\n\nSecret code 42');
+    // Read area while the picker is open closes the picker and shows the area selector.
+    await page.evaluate(() => window.__copycatTest.startPicker());
+    assert.equal(await page.evaluate(() => window.__copycatTest.startArea()), true);
+    assert.equal(await page.evaluate(() => window.__copycatTest.pickerActive()), false, 'picker closed for the area selector');
+    await page.evaluate(() => window.__copycatTest.stopArea());
 
     // 1. CodeMirror 6 paste through a page blocker, with undo and read-only.
     const sentence = 'Symmetric encryption is fast and efficient for large data but suffers from difficult secure key distribution and poor scalability for many users.';

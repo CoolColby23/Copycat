@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--cc-bg);color:var(--cc-text);font:14px/1.5 var(--cc-font-body)}
 header,main,footer{max-width:680px;margin:0 auto;padding:0 16px}
 header{display:flex;align-items:center;gap:14px;padding-top:40px;padding-bottom:24px}

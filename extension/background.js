@@ -529,8 +529,13 @@ function schedulePush(delay = 1500) {
 async function pullSync() {
   const local = await chrome.storage.local.get(null);
   if (local.sync !== true || !chrome.storage.sync || pushTimer) return; // A local edit is about to win.
+  const before = CopycatSettings.fromSync(CopycatSettings.toSync(local));
   const remote = CopycatSettings.fromSync(await chrome.storage.sync.get(null));
-  if (!remote || sameJson(remote, CopycatSettings.fromSync(CopycatSettings.toSync(local)))) return;
+  if (!remote || sameJson(remote, before)) return;
+  // The account read takes a moment. If the settings changed meanwhile, that
+  // edit is newer than this snapshot: drop the pull and let its push win.
+  const now = await chrome.storage.local.get(null);
+  if (pushTimer || now.sync !== true || !sameJson(CopycatSettings.fromSync(CopycatSettings.toSync(now)), before)) return;
   await chrome.storage.local.set({ version: 2, ...remote });
 }
 // Turning sync on: adopt what's already in the account (from another device),
@@ -547,8 +552,15 @@ async function startSync() {
 async function syncNow() {
   const local = await chrome.storage.local.get('sync');
   if (local.sync !== true) return { enabled: false };
+  // An edit waiting to be pushed is newer than the account: push it now.
+  // Otherwise fetch the account first, and stop if it can't be read, so a
+  // stale copy here never overwrites a newer one from another device.
+  const pending = pushTimer !== null;
   clearTimeout(pushTimer); pushTimer = null;
-  try { await pullSync(); } catch (error) { await syncLog({ error: syncError(error) }); }
+  if (!pending) {
+    try { await pullSync(); }
+    catch (error) { await syncLog({ error: syncError(error) }); return syncStatus(); }
+  }
   await pushSync();
   return syncStatus();
 }

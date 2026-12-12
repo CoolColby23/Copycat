@@ -25,6 +25,10 @@ Differences in Firefox:
 - Copy tools fall back to the background page's clipboard access when a page can't write to the clipboard.
 - The add-on ID is set in `scripts/firefox-manifest.cjs`. Don't change it after the first signed release, or Firefox treats Copycat as a different add-on.
 
+## What's new in v3
+
+Firefox support, copying text from images and screen areas (read on your device), Copy as Markdown, plain-text paste, opt-in sync and update checks, and a picker shortcut that collects several blocks. Copycat now has a fixed extension ID: when updating an unpacked Chrome install from v2, **Export** your settings first and **Import** them afterwards. The full list is in [CHANGELOG.md](CHANGELOG.md).
+
 ## What's new in v2
 
 - **Customization**: separate switches for copy & cut, text selection, right-click and paste. Set them for every site or only the current one (popup **Everywhere / This site**). Typing speed (5–100 characters/second, or instant), countdown (none, 3, 5 or 10 seconds), theme, and a full settings page (gear icon, or right-click the toolbar icon → Options).
@@ -139,7 +143,7 @@ Releases are automatic. To ship a new version:
   - `https://github.com/CoolColby23/Copycat/releases/latest/download/Copycat-firefox.zip`
   - `https://github.com/CoolColby23/Copycat/releases/latest/download/Copycat-firefox.xpi`, once Mozilla signing is set up
 
-The fixed-name copies start with the next release; v2.0.0 has only the versioned files.
+The fixed-name copies start with v3.0.0; v2.0.0 has only the versioned files.
 
 Host it anywhere that serves static files. On Vercel, set **Root Directory** to `website`; no environment variables are needed.
 

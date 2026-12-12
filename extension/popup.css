@@ -1,4 +1,5 @@
 :root{--ink:var(--cc-text);--paper:var(--cc-bg);--accent:var(--cc-accent);--muted:var(--cc-text-muted);--line:var(--cc-border)}
+[hidden]{display:none!important}
 *{box-sizing:border-box}
 body{margin:0;width:360px;max-height:600px;overflow-y:auto;background:var(--paper);color:var(--ink);font:14px/1.5 var(--cc-font-body)}
 header{display:flex;align-items:center;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
