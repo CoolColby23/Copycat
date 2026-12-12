@@ -7,7 +7,7 @@
   const SPEEDS = [5, 8, 12, 20, 30, 45, 60, 100, 0]; // characters/second; 0 = instant
   const DEFAULTS = Object.freeze({
     version: 2,
-    copy: true, select: true, menu: true, paste: true, plain: false, autofill: false,
+    copy: true, select: true, menu: false, paste: true, plain: false, autofill: false,
     sites: {},
     typing: { cps: 12, countdown: 5, exact: true },
     theme: 'system',
@@ -37,7 +37,7 @@
       version: 2,
       copy: bool(raw.copy, true),
       select: bool(raw.select, !legacyCopy),
-      menu: bool(raw.menu, !legacyCopy),
+      menu: bool(raw.menu, false), // Off by default: few sites block right-click.
       paste: bool(raw.paste, true),
       plain: bool(raw.plain, false),
       autofill: bool(raw.autofill, false),

@@ -52,7 +52,7 @@ Upgrading from v1 keeps your settings. If the old **Copy & select** switch was o
 
 Copycat starts enabled on regular HTTP/HTTPS websites. Click its toolbar icon to turn it off for the current hostname, or press **Alt+Shift+K**. Use **Everywhere** to change the defaults, or **This site** to give the current hostname its own copy, selection, right-click and paste settings. A • marks switches that the current site overrides. **Reset this site** removes those overrides. The settings page lists every site rule and lets you add rules for whole domains.
 
-Use your normal shortcuts: Cmd+C / Cmd+V on Mac, Ctrl+C / Ctrl+V on Windows and Linux, or right-click. Changes apply to loaded pages automatically. Reload a page if its scripts already intercepted an interaction, or after installing or updating the extension. Embedded frames use their own hostname's rules.
+Use your normal shortcuts: Cmd+C / Cmd+V on Mac, Ctrl+C / Ctrl+V on Windows and Linux. The **Right-click** switch is off by default, because few sites block the context menu and taking it over can interfere with sites that draw their own; turn it on for a site that blocks right-click (popup → **This site**), or everywhere. Changes apply to loaded pages automatically. Reload a page if its scripts already intercepted an interaction, or after installing or updating the extension. Embedded frames use their own hostname's rules.
 
 ### Copy tools
 

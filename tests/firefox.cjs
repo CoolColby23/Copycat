@@ -79,7 +79,8 @@ const aceHtml = `<!doctype html><title>Ace</title><div id="ace" style="width:800
     await page.goto(`http://localhost:${PORT}/restricted`);
     await page.waitForFunction(() => document.readyState === 'complete');
     const events = () => page.locator('textarea').evaluate(el => ['copy', 'cut', 'paste', 'contextmenu', 'selectstart'].map(type => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))));
-    assert.deepEqual(await events(), [true, true, true, true, true]);
+    // Right-click is off by default, so only the page's contextmenu blocker still runs.
+    assert.deepEqual(await events(), [true, true, true, false, true]);
     const para = await page.locator('.blocked p').boundingBox();
     await page.mouse.move(para.x + 1, para.y + para.height / 2);
     await page.mouse.down();

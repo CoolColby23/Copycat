@@ -34,6 +34,9 @@ const fs = require('node:fs');
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v');
     assert.equal(await page.locator('textarea').inputValue(),'The curious cat copies a little freedom.');
     const events = async () => page.locator('textarea').evaluate(el => ['copy','cut','paste','contextmenu','selectstart'].map(type=>el.dispatchEvent(new Event(type,{bubbles:true,cancelable:true}))));
+    // Right-click is off by default, so the page's own contextmenu blocker still runs.
+    assert.deepEqual(await events(), [true,true,true,false,true]);
+    await page.evaluate(() => window.updateCopycat({menu:{newValue:true}},'local'));
     assert.deepEqual(await events(), [true,true,true,true,true]);
     await page.evaluate(() => window.updateCopycat({sites:{newValue:{'localhost':false}}},'local'));
     assert.equal(await page.locator('.blocked').evaluate(el=>getComputedStyle(el).userSelect),'none');
@@ -71,9 +74,10 @@ const fs = require('node:fs');
     // Site scope writes a per-feature override instead of the global switch.
     await popup.locator('#enabled').check();
     await popup.locator('input[name=scope][value=site]').check();
-    await popup.locator('#menu').uncheck();
-    await popup.waitForFunction(()=>window.testStore.sites['example.com']?.menu===false);
-    assert.notEqual(await popup.evaluate(()=>window.testStore.menu),false);
+    assert.equal(await popup.locator('#menu').isChecked(), false, 'right-click starts off');
+    await popup.locator('#menu').check();
+    await popup.waitForFunction(()=>window.testStore.sites['example.com']?.menu===true);
+    assert.notEqual(await popup.evaluate(()=>window.testStore.menu),true);
     assert.equal(await popup.locator('#reset-site').isVisible(),true);
     await popup.locator('#reset-site').click();
     await popup.waitForFunction(()=>window.testStore.sites['example.com']===true);
