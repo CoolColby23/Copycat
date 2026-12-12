@@ -20,7 +20,8 @@ Each GitHub release's notes come from its section below. To ship a release, run 
 - Fixed text selection on pages where only a parent element blocks it. Firefox reports those children differently, so Copycat missed them.
 - Fixed an empty bar at the top of the popup, and the "Get the new version" link and rule filter showing on the settings page when they should be hidden.
 - Fixed the empty snippets note in the popup, which was drawn as a cramped pill.
-- *Read area* now closes an open picker first instead of doing nothing.
+- *Read area* now closes an open picker first instead of doing nothing, and the picker closes an open area selector.
+- Dragging past the edge of the window while reading an area now stops at the edge.
 - *Customize shortcuts* in Firefox 128–136, which can't open the shortcut editor for add-ons, now says where to find it.
 
 ## [2.0.0]
