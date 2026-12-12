@@ -12,8 +12,10 @@ const KIND_LABEL = { copy: 'copy', select: 'select', menu: 'right-click', paste:
 try { $('version').textContent = `v${chrome.runtime.getManifest().version}`; } catch { /* test page */ }
 // Show the picker's real shortcut, which people can change in chrome://extensions/shortcuts.
 chrome.commands?.getAll?.().then(commands => {
-  const key = commands.find(command => command.name === 'pick-text')?.shortcut;
-  $('pick').title = key ? `Shortcut: ${key}` : 'Tip: set a shortcut in Copycat settings › Customize shortcuts';
+  for (const [id, name] of [['pick', 'pick-text'], ['area', 'copy-area']]) {
+    const key = commands.find(command => command.name === name)?.shortcut;
+    $(id).title = key ? `Shortcut: ${key}` : 'Tip: set a shortcut in Copycat settings › Customize shortcuts';
+  }
 }, () => {});
 for (const cps of SPEEDS) $('speed').append(new Option(speedLabel(cps), cps));
 
