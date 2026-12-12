@@ -436,7 +436,10 @@ async function ocrRect(tab, { rect, width }) {
     tell(tab, "Copycat couldn't see this page. Start again from the right-click menu or the popup.", 4000);
     return;
   }
-  await readAndCopy(tab, await crop(screenshot, rect, width));
+  let image;
+  try { image = await crop(screenshot, rect, width); }
+  catch { tell(tab, "Copycat couldn't cut out that area. Try a smaller one.", 4000); return; }
+  await readAndCopy(tab, image);
 }
 async function ocrImage(tab, frameId) {
   const found = await chrome.tabs.sendMessage(tab.id, { type: 'ocr-image' }, { frameId }).catch(() => null);

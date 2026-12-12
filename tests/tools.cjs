@@ -106,6 +106,20 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR
     await send(page, { type: 'start-area' });
     await page.mouse.click(50, 50);
     assert.equal(await page.evaluate(() => window.__sent.filter(m => m.type === 'ocr-area').length), 1);
+    // Dragging past the window's edge stops at the edge.
+    await send(page, { type: 'start-area' });
+    await page.mouse.move(230, 140);
+    await page.mouse.down();
+    await page.mouse.move(-50, -30, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__sent.filter(m => m.type === 'ocr-area').length === 2);
+    assert.deepEqual((await page.evaluate(() => window.__sent.filter(m => m.type === 'ocr-area')[1])).rect, { x: 0, y: 0, width: 230, height: 140 });
+    // Starting the picker closes an open area selector.
+    await send(page, { type: 'start-area' });
+    await send(page, { type: 'start-picker' });
+    assert.equal(await page.evaluate(() => [...document.documentElement.children].some(e => e.style.cursor === 'crosshair')), false, 'area selector closed');
+    assert.equal(await page.evaluate(() => window.__copycatTest.pickerActive()), true);
+    await page.keyboard.press('Escape');
 
     // 5. Image pixels: same-origin images give their pixels; cross-origin ones give a rectangle.
     const local = await page.evaluate(() => window.__copycatTest.imageForOcr(document.getElementById('local')));

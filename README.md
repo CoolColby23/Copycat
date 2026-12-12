@@ -71,19 +71,19 @@ Off by default. Turn on **Check for updates** in settings and Copycat asks GitHu
 2. Enter your text under **Type into page** (up to 20,000 characters) and pick a speed.
 3. Click **Start** (or press Cmd/Ctrl+Enter). The popup closes. Click the destination text field before the countdown ends.
 4. Keep that field focused. A `TYPE` toolbar badge shows while typing is running. Reopen the popup to see progress.
-5. To stop, press **Escape**, press **Cmd+Shift+Y** (Mac) or **Ctrl+Shift+Y** (other systems), or click **Stop** in the popup. You can change shortcuts in `chrome://extensions/shortcuts`.
+5. To stop, press **Escape**, press **Cmd+Shift+Y** (Mac) or **Ctrl+Shift+Y** (other systems), or click **Stop** in the popup. You can change shortcuts in `chrome://extensions/shortcuts` (Firefox: `about:addons` → gear icon → **Manage Extension Shortcuts**).
 
 **Exact typing in code editors** is on by default. In Ace and Monaco, a run pauses auto-indent, auto-closing brackets and quotes, and (in Monaco) suggestion acceptance, then restores the editor's own options when it ends. In CodeMirror 5 and 6, text goes in through the editor's own API, bypassing Enter-indentation, closeBrackets and indent-on-input. Turn it off in settings if you want the editor to format as you type.
 
 This mode uses Chrome DevTools Protocol input commands, not a clipboard paste. Chrome shows its debugging banner while typing. Your text is held in memory for the run only. It is never saved to extension storage, exported or sent to a server, and the popup clears it when a run starts. Switching tabs or navigating stops the run. Focus is checked before each step: if focus moves to another field, typing stops, though one step already in flight may finish. At speeds above 40 characters/second, a step can be several characters. Password fields and read-only inputs are excluded. A browser restart or service-worker restart cancels the run instead of resuming it.
 
-Typing works in embedded frames. A focused cross-origin frame is reached through a frame debugging session, which is why v2 requires Chrome 125 or newer. Some custom editors may still not work. Autocomplete or application-specific input handlers can still change the result, so check it before submitting anything. This mode does not hide changes from the website or its history.
+Typing works in embedded frames. A focused cross-origin frame is reached through a frame debugging session, which is why Copycat requires Chrome 125 or newer. Some custom editors may still not work. Autocomplete or application-specific input handlers can still change the result, so check it before submitting anything. This mode does not hide changes from the website or its history.
 
 ## Scope and limitations
 
 For ordinary text fields, Copycat stops page handlers from receiving clipboard, selection, right-click and clipboard-shortcut events while preserving browser default actions. In Ace, CodeMirror 5 and Monaco editors, it inserts plain text from a paste you start directly into the editor document through the editor's own API, so selection replacement and undo still work. It leaves keyboard/copy handlers and unsupported custom editors alone instead of forcing browser defaults into their hidden inputs. CodeMirror 6 and other rich editors keep their own clipboard behavior, so their paste restrictions may remain. It also overrides ordinary document-level `user-select` CSS. The editor adapters read plain text only from the paste event you initiate; it does not poll the clipboard, save its contents, or send them over the network.
 
-Chrome internal pages, the Chrome Web Store, built-in PDF viewers and other protected browser surfaces cannot be modified. This version runs on HTTP/HTTPS, not local file URLs. It cannot turn images/canvas into selectable text, change server-side restrictions, unlock read-only fields, or guarantee compatibility with every editor, shadow DOM, inline `!important` rule or iframe. Rich editors that rely on custom clipboard handlers may lose formatting or need Copycat turned off for their site.
+Chrome internal pages, the Chrome Web Store, built-in PDF viewers and other protected browser surfaces cannot be modified. This version runs on HTTP/HTTPS, not local file URLs. It cannot change server-side restrictions, unlock read-only fields, or guarantee compatibility with every editor, shadow DOM, inline `!important` rule or iframe. Rich editors that rely on custom clipboard handlers may lose formatting or need Copycat turned off for their site.
 
 ### Sync across devices
 
@@ -102,13 +102,13 @@ Off by default, and switched on per device under **Sync** in settings. Copycat t
 - `contextMenus`: adds the Copycat right-click items.
 - `clipboardWrite`: lets the right-click copy tools and the picker write the text you chose to the clipboard. Copycat never reads the clipboard.
 - `debugger` (Chrome only): attaches to the selected tab during an explicit typing run to send browser-level input and check focus; detaches when finished or stopped. The Firefox build doesn't request it.
-- `activeTab`: reads the current page's hostname when you open the popup and allows its reload button to work.
+- `activeTab`: reads the current page's hostname when you open the popup, allows its reload button to work, and lets **Copy text from area…** take a screenshot of the tab you started it on.
 - Declared HTTP/HTTPS content scripts: run early in website frames to intercept blocking handlers. Chrome may describe this as permission to read and change website data.
-
-The page-world script wraps `addEventListener` to record which clipboard and selection event types the page registers. It only counts them for the popup and passes every call through unchanged. No analytics, remote code, account, or backend, and no network requests unless you turn on update checks (one request a day for a version number) or sync (handled by the browser's own sync service). The OCR engine and its English data ship with the extension. In Firefox, the background page writes to the clipboard only for text you chose with a copy tool.
-
 - `offscreen` (Chrome only): an invisible extension page, opened on demand, that runs the OCR engine and writes text you chose to the clipboard. Chrome's service worker can't do either.
 - `content_security_policy` allows `'wasm-unsafe-eval'` for extension pages so the bundled WebAssembly OCR engine can start. No remote code is allowed.
+- HTTP/HTTPS host access (Firefox only): Firefox needs it for the content scripts and for the area screenshot, which Chrome covers with `activeTab`.
+
+The page-world script wraps `addEventListener` to record which clipboard and selection event types the page registers. It only counts them for the popup and passes every call through unchanged. No analytics, remote code, account, or backend, and no network requests unless you turn on update checks (one request a day for a version number) or sync (handled by the browser's own sync service). The OCR engine and its English data ship with the extension. In Firefox, the background page writes to the clipboard only for text you chose with a copy tool.
 
 ## Brand kit
 
@@ -116,7 +116,7 @@ Claude's original identity, assets and guidelines live in `brand/`. Open `brand/
 
 ## Development and verification
 
-`npm install` then `npm test` runs fast unit tests (content script, settings, background menus, onboarding and migration). `npm run test:browser` runs real-browser suites in installed Google Chrome: popup and settings page, editor paste adapters, v2 features (lazy CSS, blocker detection, autofill, copy tools, picker, CodeMirror 6 and real Monaco), typing, and typing into frames and editors over a raw DevTools connection. The browser tests emulate Chrome storage and include real Ace and CodeMirror 5 paste tests (selection replacement, undo, read-only, opt-out), a Monaco API fixture, popup scopes and the settings page. They also cover typing pacing, batching, instant mode and Ace exact mode. They do not verify a signed-in CodeHS page; manual unpacked-extension verification is still recommended.
+`npm install` then `npm test` runs fast unit tests (content script, settings, background menus, onboarding and migration). `npm run test:browser` runs real-browser suites in installed Google Chrome, Playwright's Chromium and Firefox: popup and settings page, editor paste adapters, v2 features (lazy CSS, blocker detection, autofill, copy tools, picker, CodeMirror 6 and real Monaco), typing, typing into frames and editors over a raw DevTools connection, plain-text paste, Markdown, the area selector, OCR on 17 hard images in Chrome and Firefox, the real extension loaded in Chromium (fixed ID, offscreen OCR, clipboard, sync), and Firefox typing. The browser tests emulate Chrome storage and include real Ace and CodeMirror 5 paste tests (selection replacement, undo, read-only, opt-out), a Monaco API fixture, popup scopes and the settings page. They also cover typing pacing, batching, instant mode and Ace exact mode. They do not verify a signed-in CodeHS page; manual unpacked-extension verification is still recommended.
 
 For a manual test, run `python3 -m http.server 8080` from the project root and open `http://localhost:8080/tests/restricted.html`. Compare selection, copy, paste and right-click with Copycat on and off. Test toggles, reload persistence, existing tabs, a rich editor, and a protected `chrome://` page. Stop the server with Ctrl+C.
 

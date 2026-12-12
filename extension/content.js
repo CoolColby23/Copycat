@@ -286,7 +286,7 @@
     const host = document.createElement('div');
     host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;left:50%;bottom:24px;transform:translateX(-50%)';
     const shadow = host.attachShadow({ mode: 'closed' });
-    shadow.innerHTML = '<div style="font:600 13px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px #0004;max-width:calc(100vw - 48px)"></div>';
+    shadow.innerHTML = '<div role="status" aria-live="polite" style="font:600 13px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px #0004;max-width:calc(100vw - 48px)"></div>';
     shadow.firstChild.textContent = message;
     document.documentElement.append(host);
     toastHost = host;
@@ -312,6 +312,7 @@
   const TIP = 'Click or Enter to copy · M for Markdown · Shift+click to add more · ↑ ↓ resize · Esc to cancel';
   function startPicker() {
     if (picker || !document.documentElement) return;
+    stopArea(); // One overlay at a time.
     const host = document.createElement('div');
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none';
     const shadow = host.attachShadow({ mode: 'closed' });
@@ -476,7 +477,9 @@
       pointermove: event => {
         if (!start) return;
         block(event);
-        rect = { x: Math.min(start.x, event.clientX), y: Math.min(start.y, event.clientY), width: Math.abs(event.clientX - start.x), height: Math.abs(event.clientY - start.y) };
+        // Pointer capture keeps reporting past the window's edge: stay on screen.
+        const x = Math.min(Math.max(event.clientX, 0), innerWidth), y = Math.min(Math.max(event.clientY, 0), innerHeight);
+        rect = { x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
         shade.style.display = 'none';
         Object.assign(box.style, { display: 'block', left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
       },
@@ -489,6 +492,8 @@
         await nextFrame(); // Let the overlay disappear before the screenshot.
         chrome.runtime?.sendMessage?.({ type: 'ocr-area', rect: chosen, ...viewport() })?.catch?.(() => toast('Copycat needs a reload on this page. Reload, then try again.'));
       },
+      // The browser took the pointer (a gesture or a lost touch): start over.
+      pointercancel: () => { start = null; rect = null; box.style.display = 'none'; shade.style.display = ''; },
       click: block, mousedown: block, mouseup: block, contextmenu: block
     };
     const keydown = event => { if (event.key === 'Escape') { block(event); stopArea(); toast('Cancelled'); } };
