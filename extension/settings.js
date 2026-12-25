@@ -171,13 +171,14 @@
   // Older Firefox can do neither (it won't open chrome:// pages), so it gets
   // directions instead. Resolves to that text, or '' once the editor opened.
   const SHORTCUTS_HELP = 'To change shortcuts, open about:addons, click the gear icon and choose Manage Extension Shortcuts.';
+  const CHROME_SHORTCUTS_HELP = 'To change shortcuts, open chrome://extensions/shortcuts.';
   async function openShortcuts() {
     try {
       if (chrome.commands?.openShortcutSettings) await chrome.commands.openShortcutSettings();
       else if (FIREFOX) return SHORTCUTS_HELP;
       else await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
       return '';
-    } catch { return SHORTCUTS_HELP; }
+    } catch { return FIREFOX ? SHORTCUTS_HELP : CHROME_SHORTCUTS_HELP; }
   }
   globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncIncomplete, syncBytes, lineage, effective, inherited, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
 })();

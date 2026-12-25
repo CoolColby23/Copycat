@@ -353,3 +353,24 @@ test('settings exported by v2 import unchanged; a parent rule is respected', () 
   assert.equal(S.inherited(settings, 'www.example.com', 'copy'), false);
   assert.equal(S.inherited(settings, 'example.com', 'copy'), true);
 });
+test('when the shortcut editor cannot open, the directions match the browser', async () => {
+  for (const [userAgent, expected] of [['Chrome/140.0', /chrome:\/\/extensions\/shortcuts/], ['Firefox/130.0', /about:addons/]]) {
+    const context = vm.createContext({navigator: {userAgent}, chrome: {tabs: {create: async () => { throw Error('blocked'); }}}});
+    vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), context);
+    assert.match(await context.CopycatSettings.openShortcuts(), expected);
+  }
+});
+test('an account change during a push does not replace the edit being pushed', async () => {
+  const cloud = account();
+  const S = model();
+  Object.assign(cloud.data, copy(S.toSync({version: 2, sites: {}})));
+  const {chrome, stored} = load({version: 2, sync: true, sites: {}}, {sync: cloud});
+  const read = chrome.storage.sync.get;
+  chrome.storage.sync.get = async key => { await settle(60); return read(key); };
+  await chrome.storage.local.set({sites: {'mine.com': false}});
+  await settle(40); // The push has started and is waiting for the account.
+  await chrome.storage.onChanged.fire({prefs: {}}, 'sync');
+  await settle(300);
+  assert.deepEqual(stored.sites, {'mine.com': false});
+  assert.deepEqual(cloud.data.sites0, {'mine.com': false});
+});

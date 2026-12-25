@@ -21,7 +21,7 @@ function render() {
   const all = Object.keys(settings.sites).sort((a, b) => a.split('.').reverse().join('.').localeCompare(b.split('.').reverse().join('.')));
   const filter = $('rule-filter').value.trim().toLowerCase();
   const hosts = filter ? all.filter(host => host.includes(filter)) : all;
-  $('rules-head').hidden = all.length < 2;
+  $('rules-head').hidden = all.length < 2 && !filter; // Never hide a filter that is in use.
   $('rule-count').textContent = filter ? `${hosts.length} of ${all.length} rules` : `${all.length} rules`;
   $('no-matches').hidden = !(filter && all.length && !hosts.length);
   for (const host of hosts) {

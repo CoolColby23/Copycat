@@ -145,6 +145,11 @@ const fs = require('node:fs');
     assert.match(await options.locator('#rule-error').textContent(),/Enter a domain/);
     await options.getByRole('button',{name:'Remove rule for example.com'}).click();
     await options.waitForFunction(()=>!('example.com' in window.testStore.sites));
+    // One rule left: the filter hides, unless it is in use.
+    assert.equal(await options.locator('#rules-head').isVisible(),false);
+    await options.evaluate(()=>{const f=document.getElementById('rule-filter');f.value='zzz';f.dispatchEvent(new Event('input'));});
+    assert.equal(await options.locator('#rule-filter').isVisible(),true);
+    await options.locator('#rule-filter').fill('');
     await options.locator('#countdown').selectOption('0');
     await options.waitForFunction(()=>window.testStore.typing.countdown===0);
     await options.locator('#theme').selectOption('dark');
