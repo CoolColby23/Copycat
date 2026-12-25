@@ -83,6 +83,8 @@ jobs:
       - name: Sign for Firefox (when AMO keys are set)
         if: steps.check.outputs.exists == 'false'
         id: sign
+        # The zips are published even when signing fails; the last step reports it.
+        continue-on-error: true
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -93,8 +95,8 @@ jobs:
           fi
           mkdir -p dist/signed
           # Wait up to an hour: a version can be submitted to Mozilla only once, so
-          # if this gives up early, re-running fails and the signed .xpi has to be
-          # downloaded from addons.mozilla.org by hand.
+          # if this gives up early the signed .xpi has to be added by hand (see the
+          # last step).
           npx --yes web-ext@8 sign --channel unlisted \
             --approval-timeout 3600000 \
             --amo-metadata scripts/amo-metadata.json \
@@ -125,3 +127,14 @@ jobs:
             --title "Copycat v${{ steps.build.outputs.version }}" \
             --notes-file dist/release-notes.md \
             --latest
+
+      - name: Report a failed Firefox signing
+        if: steps.sign.outcome == 'failure'
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          echo "::error::v$VERSION is published, but without a signed Firefox .xpi. See the signing step for the reason."
+          echo "If Mozilla has the version, download its .xpi from https://addons.mozilla.org/developers/addons once it is approved,"
+          echo "save it as Copycat-v$VERSION-firefox.xpi and Copycat-firefox.xpi, and add both to the release:"
+          echo "  gh release upload v$VERSION Copycat-v$VERSION-firefox.xpi Copycat-firefox.xpi"
+          exit 1

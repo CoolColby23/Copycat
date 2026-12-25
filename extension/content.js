@@ -60,7 +60,8 @@
       event.stopImmediatePropagation();
       return;
     }
-    if (event.type === 'contextmenu') lastContextTarget = event.composedPath?.()[0] ?? event.target;
+    // Only a real right-click counts: a page could fake one to point elsewhere.
+    if (event.type === 'contextmenu' && event.isTrusted) lastContextTarget = event.composedPath?.()[0] ?? event.target;
     let kind = KIND[event.type];
     if (event.type === 'keydown') {
       // Fast path: most keydowns are plain typing and never touch the DOM.
@@ -500,7 +501,9 @@
   // image itself when the page allows it, otherwise an on-screen rectangle
   // that the background cuts out of a screenshot of the visible tab.
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  const viewport = () => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio || 1 });
+  // Names this page, so a screenshot isn't read after the tab has moved on.
+  const PAGE = `${Date.now()}-${Math.random()}`;
+  const viewport = () => ({ page: PAGE, width: innerWidth, height: innerHeight, dpr: devicePixelRatio || 1 });
   // Where a page rectangle shows on screen, cut to the visible part. The two
   // differ while the page is magnified by pinching. Null when out of view.
   function onScreen({ x, y, width, height }) {
@@ -680,7 +683,7 @@
         respond({ ready, rules, stats: { ...stats }, editors: editorsOnPage(), blockers: blockers() });
         return;
       case 'site-state':
-        if (top && ready) respond({ enabled: rules.enabled });
+        if (top && ready) respond({ enabled: rules.enabled, page: PAGE });
         return;
       case 'copy-plain': {
         const text = clean(selectedText() || message.fallback || '');

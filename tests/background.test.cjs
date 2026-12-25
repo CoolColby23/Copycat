@@ -411,6 +411,46 @@ test('an edit on a device that is behind does not bring back a rule removed else
   assert.deepEqual(stored.sites, {'both.com': true, 'theirs.com': true});
   assert.equal(stored.syncPending, undefined);
 });
+test('a failed push does not turn rules taken from the account into edits made here', async () => {
+  const cloud = account();
+  const S = model();
+  const start = {version: 2, sync: true, sites: {}};
+  Object.assign(cloud.data, copy(S.toSync(start)));
+  const {chrome, stored} = load({...start}, {sync: cloud});
+  await syncNow(chrome);
+  await settle();
+  Object.assign(cloud.data, copy(S.toSync({version: 2, sites: {'theirs.com': true}})));
+  const write = chrome.storage.sync.set;
+  chrome.storage.sync.set = async () => { throw Error('Sync is unavailable'); };
+  await chrome.storage.local.set({sites: {'mine.com': false}});
+  await settle(150);
+  assert.deepEqual(stored.sites, {'mine.com': false, 'theirs.com': true});
+  assert.equal(stored.syncPending, true);
+  // The other device removes its rule before this one tries again.
+  chrome.storage.sync.set = write;
+  delete cloud.data.sites0;
+  Object.assign(cloud.data, copy(S.toSync({version: 2, sites: {}})));
+  await syncNow(chrome);
+  await settle();
+  assert.deepEqual(cloud.data.sites0, {'mine.com': false});
+  assert.deepEqual(stored.sites, {'mine.com': false});
+  assert.equal(stored.syncPending, undefined);
+});
+test('a device that joins but closes before its first push still adds its rules', async () => {
+  const cloud = account();
+  Object.assign(cloud.data, copy(model().toSync({version: 2, sites: {'account.com': true}})));
+  const before = load({version: 2, sites: {'mine.com': false}}, {sync: cloud, holdPushes: true});
+  before.chrome.storage.sync.set = () => new Promise(() => {}); // Closed mid-push.
+  await before.chrome.storage.local.set({sync: true});
+  await settle();
+  assert.equal(before.stored.syncJoining, undefined);
+  cloud.devices.length = 0;
+  const after = load(copy(before.stored), {sync: cloud});
+  await after.chrome.runtime.onStartup.fire();
+  await settle(150);
+  assert.deepEqual(cloud.data.sites0, {'account.com': true, 'mine.com': false});
+  assert.deepEqual(after.stored.sites, {'account.com': true, 'mine.com': false});
+});
 test('Sync now writes nothing while the account is still arriving', async () => {
   const S = model();
   for (const drop of ['sites0', 'shards']) {

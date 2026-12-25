@@ -90,7 +90,7 @@ Chrome internal pages, the Chrome Web Store, built-in PDF viewers and other prot
 Off by default, and switched on per device under **Sync** in settings. Copycat then keeps your switches, site rules, typing preferences, theme and update setting in step through the browser's own sync storage. That's your Google account in Chrome or your Mozilla account in Firefox, when the browser's sync is on; Copycat has no server of its own.
 
 - Turning sync on adopts what's already in your account (from another device) and adds this device's site rules to it.
-- After that, each device sends only what you changed on it. Removing a site rule on one device removes it everywhere, and if two devices change the same setting, the later one to sync wins.
+- After that, each device sends only what you changed on it. Removing a site rule on one device removes it everywhere, and if two devices change the same setting, the later one to sync wins. Browser sync has no way to lock the account, so if two devices sync within moments of each other, before either has seen the other's change, the later one can undo the earlier one. Make that change again if it happens.
 - Turning sync off on a device stops it there. Data already in the account stays for your other devices.
 - Not synced: snippets and typed text, update-check results, and the sync switch itself. Keyboard shortcuts are kept by the browser per device. Chrome and Firefox can't share sync data.
 - Browsers allow about 100 KB of sync data per extension, which is a few thousand site rules. Copycat splits the rules into 7 KB items to stay under the 8 KB per-item limit, and the settings page shows how much is used.

@@ -114,6 +114,18 @@ const PORT = 8775;
     await worker.evaluate(async tabId => { for (let i = 0; i < 3; i++) await chrome.tabs.captureVisibleTab({ format: 'png' }).catch(() => {}); await ocrRect(await chrome.tabs.get(tabId), { rect: { x: 0, y: 0, width: 760, height: 100 }, width: 1000 }); }, tabId);
     assert.match(await clipboard(), /Pixels hold words too/);
 
+    // 2d. A page that has since been replaced is never read.
+    await worker.evaluate(() => writeClipboard('kept'));
+    await worker.evaluate(async tabId => { await ocrRect(await chrome.tabs.get(tabId), { rect: { x: 0, y: 0, width: 760, height: 100 }, width: 1000, page: 'an earlier page' }); }, tabId);
+    assert.equal(await clipboard(), 'kept');
+
+    // 2e. A page can't point the image command at something you didn't right-click.
+    await page.mouse.click(5, 400, { button: 'right' });
+    const target = () => worker.evaluate(tabId => chrome.tabs.sendMessage(tabId, { type: 'ocr-image' }, { frameId: 0 }), tabId);
+    const chosen = await target();
+    await page.evaluate(() => document.querySelector('img, canvas').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true })));
+    assert.deepEqual(await target(), chosen);
+
     // 3. Clipboard fallback for content scripts goes through the offscreen page.
     const wrote = await worker.evaluate(() => writeClipboard('from the service worker'));
     assert.equal(wrote, true);

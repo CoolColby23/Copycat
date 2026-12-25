@@ -448,7 +448,7 @@ async function crop(screenshot, rect, width) {
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return `data:image/png;base64,${btoa(binary)}`;
 }
-async function ocrRect(tab, { rect, width }) {
+async function ocrRect(tab, { rect, width, page }) {
   if (!rect) { tell(tab, 'Scroll the text or image into view, then try again.'); return; }
   let screenshot;
   // The screenshot shows whichever tab is in front, so it must still be this one.
@@ -463,6 +463,8 @@ async function ocrRect(tab, { rect, width }) {
       if (await inFront()) return capture();
     });
     if (!(await inFront())) return;
+    // The tab may have moved on to another page while the screenshot was taken.
+    if (page && (await chrome.tabs.sendMessage(tab.id, { type: 'site-state' }, { frameId: 0 }).catch(() => null))?.page !== page) return;
   } catch (error) {
     tell(tab, "Copycat couldn't see this page. Start again from the right-click menu or the popup.", 4000);
     return;
@@ -569,7 +571,12 @@ async function pushSync() {
     if (!sameJson(syncedPart(now), mine)) { schedulePush(); return; }
     if (!sameJson(result, mine)) {
       pulled = result;
-      await chrome.storage.local.set({ version: 2, ...result });
+      // Only what the account changed is written, so an edit saved this very
+      // moment is touched as little as possible. The account's copy becomes the
+      // base right away: if the push below fails, its rules aren't mistaken for
+      // edits made here when it is tried again.
+      const changed = Object.fromEntries(Object.entries(result).filter(([key, value]) => !sameJson(value, mine[key])));
+      await chrome.storage.local.set({ ...changed, syncBase: theirs, syncPending: true });
     }
     const items = CopycatSettings.toSync(result);
     if (!theirs || !sameJson(theirs, result)) await chrome.storage.sync.set(items);
@@ -624,7 +631,9 @@ async function startSync() {
 }
 async function joinSync(local, remote) {
   if (local.sync !== true) return;
-  if (remote) await chrome.storage.local.set({ version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites }, syncBase: remote });
+  // Still owed to the account until the push below succeeds, even if the browser
+  // closes first; otherwise the next pull would drop this device's own rules.
+  await chrome.storage.local.set({ syncPending: true, ...(remote ? { version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites }, syncBase: remote } : {}) });
   await chrome.storage.local.remove('syncJoining');
   await pushSync();
 }
