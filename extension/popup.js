@@ -99,6 +99,9 @@ async function init() {
       $('site').textContent = 'A little out of reach';
       $('status').textContent = 'Open a regular website. Your browser protects its internal pages and add-on store.';
       $('status').dataset.locked = '1';
+      // "This site" may have been picked while this was loading.
+      scope = 'global';
+      document.querySelector('input[name="scope"][value="global"]').checked = true;
       document.querySelector('input[name="scope"][value="site"]').disabled = true;
       for (const key of FEATURES) $(key).disabled = false;
       display();

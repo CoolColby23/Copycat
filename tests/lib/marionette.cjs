@@ -48,7 +48,16 @@ async function launch({ port = 28281, prefs = {} } = {}) {
       if (error) reject(Error(`${error.error}: ${error.message}`)); else resolve(result);
     }
   });
+  let gone = false;
+  const lost = () => {
+    gone = true;
+    for (const { reject } of waiting.values()) reject(Error('Firefox closed the connection'));
+    waiting.clear();
+  };
+  socket.on('close', lost);
+  socket.on('error', lost);
   const send = (command, params = {}) => new Promise((resolve, reject) => {
+    if (gone) { reject(Error('Firefox closed the connection')); return; }
     waiting.set(++id, { resolve, reject });
     const body = Buffer.from(JSON.stringify([0, id, command, params]));
     socket.write(Buffer.concat([Buffer.from(`${body.length}:`), body]));

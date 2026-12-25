@@ -392,3 +392,54 @@ test('leftover rule shards are removed even when the settings already match', as
   await syncNow(chrome);
   assert.equal('sites1' in cloud.data, false);
 });
+test('an edit on a device that is behind does not bring back a rule removed elsewhere', async () => {
+  const cloud = account();
+  const S = model();
+  const start = {version: 2, sync: true, sites: {'gone.com': false, 'both.com': false}};
+  Object.assign(cloud.data, copy(S.toSync(start)));
+  const {chrome, stored} = load({...start}, {sync: cloud});
+  await syncNow(chrome); // Both sides now agree.
+  await settle();
+  // Another device removes a rule and adds one; this one hasn't heard yet.
+  const changed = copy(S.toSync({version: 2, sites: {'both.com': false, 'theirs.com': true}}));
+  for (const key of Object.keys(cloud.data)) delete cloud.data[key];
+  Object.assign(cloud.data, changed);
+  await chrome.storage.local.set({theme: 'dark', sites: {'gone.com': false, 'both.com': true}});
+  await settle(200);
+  assert.deepEqual(cloud.data.sites0, {'both.com': true, 'theirs.com': true});
+  assert.equal(cloud.data.prefs.theme, 'dark');
+  assert.deepEqual(stored.sites, {'both.com': true, 'theirs.com': true});
+  assert.equal(stored.syncPending, undefined);
+});
+test('Sync now writes nothing while the account is still arriving', async () => {
+  const S = model();
+  for (const drop of ['sites0', 'shards']) {
+    const cloud = account();
+    Object.assign(cloud.data, copy(S.toSync({version: 2, sites: {'new.com': true}})));
+    delete cloud.data[drop];
+    const {chrome, stored} = load({version: 2, sync: true, sites: {'old.com': true}}, {sync: cloud});
+    const status = await syncNow(chrome);
+    assert.equal(cloud.writes, 0, drop);
+    assert.match(status.error, /still arriving/);
+    assert.deepEqual(stored.sites, {'old.com': true});
+  }
+});
+test('turning sync off while a push waits for the account stops the push', async () => {
+  const cloud = account();
+  const {chrome} = load({version: 2, sync: true, sites: {}}, {sync: cloud});
+  const read = chrome.storage.sync.get;
+  chrome.storage.sync.get = async key => { await settle(60); return read(key); };
+  await chrome.storage.local.set({sites: {'private.com': false}});
+  await settle(40);
+  await chrome.storage.local.remove(['sync', 'syncPending']);
+  await settle(150);
+  assert.equal(cloud.writes, 0);
+});
+test('a slow reply from a tab you left does not change the menu title', async () => {
+  const {chrome, calls} = load();
+  chrome.tabs.sendMessage = async id => { await settle(id === 1 ? 40 : 1); return {enabled: id !== 1}; };
+  chrome.tabs.onActivated.fire({tabId: 1});
+  chrome.tabs.onActivated.fire({tabId: 2});
+  await settle(80);
+  assert.deepEqual(calls.updates.at(-1), ['toggle-site', 'Turn Copycat off on this site']);
+});

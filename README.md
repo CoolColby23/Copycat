@@ -46,7 +46,7 @@ Firefox support, copying text from images and screen areas (read on your device)
 - **Lighter on pages**: the selection-override stylesheet is only added after a page actually makes text unselectable (checked when you press, drag or select-all). Pages that don't block selection never pay the style-recalculation cost. When it is added, it sits in a CSS cascade layer, so it also beats page `!important` rules.
 - **Welcome page**: opens on install (and once when updating from v1) with setup steps and an explanation of the debugging banner.
 
-Upgrading to version 3 from an earlier one: Chrome treats it as a new extension because of the fixed ID, so use **Export** in the old Copycat's settings before removing it, and **Import** in the new one.
+Upgrading to version 3 from an earlier one: Chrome treats it as a new extension because of the fixed ID, so use **Export** in the old Copycat's settings before removing it, and **Import** in the new one. Version 1 had no Export, so note its switches and set them again.
 
 ## Use
 
@@ -90,7 +90,7 @@ Chrome internal pages, the Chrome Web Store, built-in PDF viewers and other prot
 Off by default, and switched on per device under **Sync** in settings. Copycat then keeps your switches, site rules, typing preferences, theme and update setting in step through the browser's own sync storage. That's your Google account in Chrome or your Mozilla account in Firefox, when the browser's sync is on; Copycat has no server of its own.
 
 - Turning sync on adopts what's already in your account (from another device) and adds this device's site rules to it.
-- After that, the latest change wins: removing a site rule on one device removes it everywhere.
+- After that, each device sends only what you changed on it. Removing a site rule on one device removes it everywhere, and if two devices change the same setting, the later one to sync wins.
 - Turning sync off on a device stops it there. Data already in the account stays for your other devices.
 - Not synced: snippets and typed text, update-check results, and the sync switch itself. Keyboard shortcuts are kept by the browser per device. Chrome and Firefox can't share sync data.
 - Browsers allow about 100 KB of sync data per extension, which is a few thousand site rules. Copycat splits the rules into 7 KB items to stay under the 8 KB per-item limit, and the settings page shows how much is used.

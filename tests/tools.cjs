@@ -129,6 +129,19 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR
     assert.equal(remote.image, undefined);
     assert.equal(remote.rect.width, 40);
 
+    // 5a. Only your own drag counts, not one the page fakes.
+    await send(page, { type: 'start-area' });
+    const asked = await page.evaluate(() => {
+      const host = [...document.documentElement.children].find(e => e.style.cursor === 'crosshair');
+      const before = window.__sent.length;
+      for (const [type, at] of [['pointerdown', 10], ['pointermove', 200], ['pointerup', 200]]) host.dispatchEvent(new PointerEvent(type, { clientX: at, clientY: at, bubbles: true }));
+      return new Promise(resolve => setTimeout(() => resolve(window.__sent.length - before), 150));
+    });
+    assert.equal(asked, 0);
+    await page.keyboard.press('Escape');
+    // 5b. Bare text in a web component.
+    assert.equal(await page.evaluate(() => { const e = document.createElement('div'); e.attachShadow({ mode: 'open' }).append('Visible words'); document.body.append(e); const text = window.__copycatTest.textOf(e); e.remove(); return text; }), 'Visible words');
+
     // 6. Which ::selection colours count as invisible: only see-through ones.
     const hiddenWith = async css => page.evaluate(css => {
       const style = document.createElement('style'); style.textContent = `#rich::selection{${css}}`; document.head.append(style);

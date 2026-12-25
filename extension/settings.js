@@ -136,7 +136,8 @@
   function syncIncomplete(items) {
     if (!items || !Object.keys(items).length) return false;
     if (!items.prefs || typeof items.prefs !== 'object') return true;
-    const count = Math.min(Number(items.shards) || 0, 500);
+    if (!Number.isInteger(items.shards)) return true; // Always written, even as 0.
+    const count = Math.min(items.shards, 500);
     for (let i = 0; i < count; i++) if (!items[`sites${i}`]) return true;
     return false;
   }
@@ -150,6 +151,18 @@
     const synced = { sites: settings.sites };
     for (const key of SYNCED) synced[key] = settings[key];
     return synced;
+  }
+  // Combines two synced copies that both moved on from `base`: this device's own
+  // edits win, and everything it didn't touch follows the account.
+  function mergeSync(base, local, remote) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const merged = { version: 2, sites: {} };
+    for (const key of SYNCED) merged[key] = same(local[key], base[key]) ? remote[key] : local[key];
+    for (const host of new Set([...Object.keys(remote.sites), ...Object.keys(local.sites)])) {
+      const rule = (same(local.sites[host], base.sites[host]) ? remote : local).sites[host];
+      if (rule !== undefined) merged.sites[host] = rule;
+    }
+    return fromSync(toSync(merged));
   }
   const syncBytes = items => Object.entries(items).reduce((sum, [key, value]) => sum + key.length + bytes(value), 0);
   const speedLabel = cps => cps === 0 ? 'Instant' : `${cps} chars/sec`;
@@ -180,5 +193,5 @@
       return '';
     } catch { return FIREFOX ? SHORTCUTS_HELP : CHROME_SHORTCUTS_HELP; }
   }
-  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncIncomplete, syncBytes, lineage, effective, inherited, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
+  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncIncomplete, mergeSync, syncBytes, lineage, effective, inherited, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
 })();

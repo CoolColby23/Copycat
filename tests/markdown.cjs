@@ -96,6 +96,7 @@ break and ![a cat](http://md.test/cat.png) and <https://x.test/>
     assert.equal(await md('<a href="https://x.test/p"><h3>Big <b>news</b></h3><p>Today</p></a>'), '[Big **news** Today](https://x.test/p)');
     assert.equal(await md('<table><tr><td><pre>1\n2</pre></td><td><pre>a\n  b</pre></td></tr></table>'), '```\n1\n2\n```\n\n```\na\n  b\n```');
     assert.equal(await md('<a href="https://x.test/report(a).pdf">Report</a>'), '[Report](https://x.test/report\\(a\\).pdf)');
+    assert.equal(await page.evaluate(() => { document.body.replaceChildren(document.createTextNode('a\u00000\u0000b')); return CopycatMarkdown.fromNode(document.body); }), 'a0b');
     assert.equal(await md('<p>Seen</p><p style="display:none">Unseen</p>'), 'Seen');
     console.log('Markdown passed: headings, emphasis, links, images, nested and task lists, quotes, fenced code with language, tables, rules, escaping, selections (including part of a list or table), code in lists and quotes, linked cards.');
   } finally { await browser.close(); }

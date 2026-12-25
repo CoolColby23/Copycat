@@ -13,7 +13,8 @@
   // two NULs), whose own spacing must stay exact.
   const BREAK = '\u0001';
   const INDENT = '\u0002';
-  const escape = text => text
+  const plain = text => String(text).replace(/[\u0000-\u0002]/g, ''); // The page's own can't pose as placeholders.
+  const escape = text => plain(text)
     .replace(/\\/g, '\\\\')
     .replace(/([*_`[\]])/g, '\\$1');
   // Text that would otherwise start a heading, quote or list item.
@@ -81,7 +82,7 @@
 
   function render(node, state) {
     if (node.nodeType === 3) {
-      if (state.pre) return node.textContent;
+      if (state.pre) return plain(node.textContent);
       const text = escape(node.textContent.replace(/\s+/g, ' '));
       return node.previousSibling ? text : escapeStart(text);
     }
@@ -101,9 +102,9 @@
       case 'DEL': case 'S': case 'STRIKE': return wrap('~~', inline(node, state));
       case 'CODE': case 'KBD': case 'SAMP':
         if (state.pre) return node.textContent;
-        return node.textContent ? inlineCode(node.textContent.replace(/\s+/g, ' ')) : '';
+        return node.textContent ? inlineCode(plain(node.textContent).replace(/\s+/g, ' ')) : '';
       case 'PRE': {
-        const code = node.textContent.replace(/\n$/, '');
+        const code = plain(node.textContent).replace(/\n$/, '');
         const source = node.querySelector('code') || node;
         const language = (/(?:^|\s)(?:language|lang)-([\w+#.-]+)/.exec(`${source.className} ${node.className}`) || [])[1] || '';
         // A table cell or link holds one line only.
@@ -122,7 +123,7 @@
       }
       case 'IMG': {
         const src = node.getAttribute('src');
-        if (!src || src.startsWith('data:')) return node.getAttribute('alt') || '';
+        if (!src || src.startsWith('data:')) return escape(node.getAttribute('alt') || '');
         return `![${escape(node.getAttribute('alt') || '')}](${target(absolute(node, 'src'))})`;
       }
       case 'UL': case 'OL': return list(node, state);

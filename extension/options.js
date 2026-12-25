@@ -99,7 +99,7 @@ function showSync(info) {
 const refreshSync = () => chrome.runtime.sendMessage?.({ type: 'sync-status' })?.then(showSync, () => {});
 $('sync').addEventListener('change', async () => {
   if ($('sync').checked) await chrome.storage.local.set({ sync: true });
-  else await chrome.storage.local.remove(['sync', 'syncInfo', 'syncPending', 'syncJoining']);
+  else await chrome.storage.local.remove(['sync', 'syncInfo', 'syncPending', 'syncJoining', 'syncBase']);
   refreshSync();
 });
 $('sync-now').addEventListener('click', async () => {

@@ -109,6 +109,11 @@ const PORT = 8775;
     assert.match(fromDrag, /Small print under it, light on dark\./, fromDrag);
     assert.equal(await page.evaluate(() => [...document.documentElement.children].some(e => e.style.cursor === 'crosshair')), false, 'overlay removed');
 
+    // 2c. Several reads in a row outrun Chrome's two screenshots a second.
+    await page.evaluate(() => scrollTo(0, 0));
+    await worker.evaluate(async tabId => { for (let i = 0; i < 3; i++) await chrome.tabs.captureVisibleTab({ format: 'png' }).catch(() => {}); await ocrRect(await chrome.tabs.get(tabId), { rect: { x: 0, y: 0, width: 760, height: 100 }, width: 1000 }); }, tabId);
+    assert.match(await clipboard(), /Pixels hold words too/);
+
     // 3. Clipboard fallback for content scripts goes through the offscreen page.
     const wrote = await worker.evaluate(() => writeClipboard('from the service worker'));
     assert.equal(wrote, true);

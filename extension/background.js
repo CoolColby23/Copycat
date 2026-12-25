@@ -337,11 +337,14 @@ function createMenus() {
     chrome.contextMenus.create({ id: 'toggle-site', title: 'Turn Copycat off on this site', contexts: pages, documentUrlPatterns: ['http://*/*', 'https://*/*'] });
   });
 }
+let titleRequest = 0;
 async function menuTitle(tabId) {
+  const request = ++titleRequest;
   // The background forgets what tabs reported when it's unloaded, so ask again.
   if (!siteState.has(tabId)) {
     const reply = await chrome.tabs.sendMessage(tabId, { type: 'site-state' }, { frameId: 0 }).catch(() => null);
     if (typeof reply?.enabled === 'boolean') siteState.set(tabId, reply.enabled);
+    if (request !== titleRequest) return; // Another tab came to the front meanwhile.
   }
   const enabled = siteState.get(tabId) !== false;
   chrome.contextMenus?.update('toggle-site', { title: enabled ? 'Turn Copycat off on this site' : 'Turn Copycat on for this site' }, () => void chrome.runtime.lastError);
@@ -452,7 +455,13 @@ async function ocrRect(tab, { rect, width }) {
   const inFront = async () => (await chrome.tabs.get(tab.id)).active;
   try {
     if (!(await inFront())) return;
-    screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    const capture = () => chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    // Chrome allows two screenshots a second; wait a moment past that.
+    screenshot = await capture().catch(async error => {
+      if (!/PER_SECOND/.test(error?.message)) throw error;
+      await pause(1100);
+      if (await inFront()) return capture();
+    });
     if (!(await inFront())) return;
   } catch (error) {
     tell(tab, "Copycat couldn't see this page. Start again from the right-click menu or the popup.", 4000);
@@ -546,19 +555,32 @@ async function pushSync() {
   clearTimeout(pushTimer); pushTimer = null;
   const local = await chrome.storage.local.get(null);
   if (local.sync !== true || !chrome.storage.sync) return;
-  const items = CopycatSettings.toSync(local);
+  const mine = syncedPart(local);
   try {
     const remote = await chrome.storage.sync.get(null);
-    if (CopycatSettings.syncIncomplete(remote) || !sameJson(CopycatSettings.fromSync(remote), CopycatSettings.fromSync(items))) {
-      await chrome.storage.sync.set(items);
+    const complete = !CopycatSettings.syncIncomplete(remote);
+    const theirs = complete ? CopycatSettings.fromSync(remote) : null;
+    // Another device may have changed the account since this one last matched
+    // it: send only what was edited here, and keep the rest of the account.
+    const result = theirs && local.syncBase ? CopycatSettings.mergeSync(syncedPart(local.syncBase), mine, theirs) : mine;
+    // Reading the account took a moment: sync may be off now, or edited again.
+    const now = await chrome.storage.local.get(null);
+    if (now.sync !== true) return;
+    if (!sameJson(syncedPart(now), mine)) { schedulePush(); return; }
+    if (!sameJson(result, mine)) {
+      pulled = result;
+      await chrome.storage.local.set({ version: 2, ...result });
     }
+    const items = CopycatSettings.toSync(result);
+    if (!theirs || !sameJson(theirs, result)) await chrome.storage.sync.set(items);
+    await chrome.storage.local.set({ syncBase: result });
     // Shards past the new count are ignored by readers, so removing them second
     // is safe. Checked every time, in case an earlier removal failed.
     const stale = Object.keys(remote).filter(key => /^sites\d+$/.test(key) && !(key in items));
     if (stale.length) await chrome.storage.sync.remove(stale);
     await syncLog({ bytes: CopycatSettings.syncBytes(items) });
     // Done, unless another edit was made meanwhile.
-    if (sameJson(syncedPart(await chrome.storage.local.get(null)), CopycatSettings.fromSync(items))) await chrome.storage.local.remove('syncPending');
+    if (sameJson(syncedPart(await chrome.storage.local.get(null)), result)) await chrome.storage.local.remove('syncPending');
   } catch (error) {
     await syncLog({ error: syncError(error) });
     if (/WRITE_OPERATIONS/i.test(String(error?.message))) schedulePush(60000);
@@ -573,17 +595,20 @@ async function pullSync() {
   if (local.sync !== true || !chrome.storage.sync || pushTimer || local.syncPending) return; // A local edit is about to win.
   const before = syncedPart(local);
   const items = await chrome.storage.sync.get(null);
-  if (CopycatSettings.syncIncomplete(items)) return; // The rest is on its way and brings us back here.
+  if (CopycatSettings.syncIncomplete(items)) return 'arriving'; // The rest brings us back here.
   const remote = CopycatSettings.fromSync(items);
   if (!remote) return;
   if (local.syncJoining) return joinSync(local, remote);
-  if (sameJson(remote, before)) return;
+  if (sameJson(remote, before)) {
+    if (!sameJson(local.syncBase, remote)) await chrome.storage.local.set({ syncBase: remote });
+    return;
+  }
   // The account read takes a moment. If the settings changed meanwhile, that
   // edit is newer than this snapshot: drop the pull and let its push win.
   const now = await chrome.storage.local.get(null);
   if (pushTimer || now.sync !== true || now.syncPending || !sameJson(syncedPart(now), before)) return;
   pulled = remote;
-  await chrome.storage.local.set({ version: 2, ...remote });
+  await chrome.storage.local.set({ version: 2, ...remote, syncBase: remote });
 }
 // Turning sync on: adopt what's already in the account (from another device),
 // keep this device's site rules alongside, then push the result.
@@ -599,7 +624,7 @@ async function startSync() {
 }
 async function joinSync(local, remote) {
   if (local.sync !== true) return;
-  if (remote) await chrome.storage.local.set({ version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites } });
+  if (remote) await chrome.storage.local.set({ version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites }, syncBase: remote });
   await chrome.storage.local.remove('syncJoining');
   await pushSync();
 }
@@ -613,7 +638,9 @@ async function syncNow() {
   const pending = pushTimer !== null || local.syncPending === true;
   clearTimeout(pushTimer); pushTimer = null;
   if (!pending) {
-    try { await pullSync(); }
+    try {
+      if (await pullSync() === 'arriving') { await syncLog({ error: ARRIVING }); return syncStatus(); }
+    }
     catch (error) { await syncLog({ error: syncError(error) }); return syncStatus(); }
   }
   await pushSync();
@@ -626,6 +653,8 @@ async function syncStatus() {
 chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === 'sync') { pullSync().catch(() => {}); return; }
   if (area !== 'local') return;
+  // Turned off here or on another device: don't keep the saved text around.
+  if (changes.snippets?.newValue === false) chrome.storage.session?.remove('snippets')?.catch?.(() => {});
   if ('sync' in changes) {
     if (changes.sync.newValue === true) startSync();
     else { clearTimeout(pushTimer); pushTimer = null; }

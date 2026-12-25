@@ -246,14 +246,13 @@
     }
     return count;
   }
-  let lastRuleCount = -1;
+  let lastRules = '';
   function noticeHiddenSelection() {
     if (selectionHidden || !active('select')) return;
     // Rescan only when the page's style rules change.
-    let count = 0;
-    for (const item of [...document.styleSheets, ...adopted()]) { count++; try { count += item.cssRules.length; } catch { /* cross-origin sheet */ } }
-    if (count === lastRuleCount) return;
-    lastRuleCount = count;
+    const rulesNow = [...document.styleSheets, ...adopted()].map(item => { try { return item.cssRules.length; } catch { return 'x'; } }).join();
+    if (rulesNow === lastRules) return;
+    lastRules = rulesNow;
     if (!hiddenSelectionRules()) return;
     selectionHidden = true;
     stats.reveal++;
@@ -308,7 +307,7 @@
   function textOf(element) {
     let text = element.innerText || '';
     if (!text.trim() && element.shadowRoot) {
-      text = [...element.shadowRoot.children].filter(child => !child.matches('script, style, link, template')).map(textOf).filter(Boolean).join('\n');
+      text = [...element.shadowRoot.childNodes].map(child => (child.nodeType === 3 ? clean(child.data) : child.matches?.(':not(script, style, link, template)') ? textOf(child) : '')).filter(Boolean).join('\n');
     }
     if (!text.trim()) text = hiddenText(element);
     if (!text.trim()) text = pseudoText(element);
@@ -463,6 +462,7 @@
       scroll: follow, resize: follow,
       click: event => {
         block(event);
+        if (!event.isTrusted) return; // Only you choose, never the page's scripts.
         const element = picker.current || elementAt(event.clientX, event.clientY);
         if (event.shiftKey) { toggle(element); return; }
         finish(picker.picked.has(element) ? [...picker.picked.keys()] : [...picker.picked.keys(), element]);
@@ -586,7 +586,8 @@
       click: block, mousedown: block, mouseup: block, contextmenu: block
     };
     const keydown = event => { if (event.key === 'Escape') { block(event); stopArea(); toast('Cancelled'); } };
-    for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, handler, true);
+    // Only your own drag counts: the page can reach this element and fake events.
+    for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, event => { if (event.isTrusted) handler(event); }, true);
     window.addEventListener('keydown', keydown, true);
     area = { host, keydown };
     return true;
