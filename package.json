@@ -8,8 +8,8 @@
     "release:check": "node scripts/build-release.cjs --check",
     "release:bump": "node scripts/bump-version.cjs",
     "website:screenshots": "node scripts/screenshot-popup.cjs",
-    "test:browser": "node tests/browser.cjs && node tests/editor.cjs && node tests/features.cjs && node tests/typing.cjs && node tests/typing-editors.cjs && node tests/tools.cjs && node tests/markdown.cjs && node tests/ocr.cjs && node tests/extension.cjs && node tests/firefox.cjs",
-    "test:firefox": "node tests/firefox.cjs",
+    "test:browser": "node tests/run-browser.cjs",
+    "test:firefox": "node tests/run-browser.cjs firefox firefox-extension",
     "firefox:lint": "node scripts/build-release.cjs && web-ext lint --source-dir dist/firefox",
     "firefox:run": "node scripts/build-release.cjs && web-ext run --source-dir dist/firefox",
     "vendor:ocr": "node scripts/vendor-ocr.cjs"

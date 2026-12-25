@@ -83,6 +83,13 @@
     else sites[host] = keys.length === 1 && keys[0] === 'enabled' ? rule.enabled : rule;
     return sites;
   }
+  // What a site would get for `key` without its own rule: a parent domain's
+  // rule, or the global switch.
+  function inherited(settings, host, key) {
+    const sites = { ...settings.sites };
+    delete sites[host];
+    return effective({ ...settings, sites }, host)[key];
+  }
   function supportedUrl(raw) {
     try {
       const url = new URL(raw);
@@ -124,6 +131,15 @@
     items.shards = count;
     return items;
   }
+  // Items can arrive from the account a few at a time. True while the rule list
+  // is missing some of its shards, so nobody mistakes it for a shorter list.
+  function syncIncomplete(items) {
+    if (!items || !Object.keys(items).length) return false;
+    if (!items.prefs || typeof items.prefs !== 'object') return true;
+    const count = Math.min(Number(items.shards) || 0, 500);
+    for (let i = 0; i < count; i++) if (!items[`sites${i}`]) return true;
+    return false;
+  }
   // The synced part of the settings, or null when nothing has been synced yet.
   function fromSync(items) {
     if (!items || typeof items.prefs !== 'object' || !items.prefs) return null;
@@ -163,5 +179,5 @@
       return '';
     } catch { return SHORTCUTS_HELP; }
   }
-  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncBytes, lineage, effective, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
+  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncIncomplete, syncBytes, lineage, effective, inherited, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
 })();

@@ -20,7 +20,7 @@ const event = () => ({listeners:[],addListener(fn){this.listeners.push(fn);},fir
   let attached=false;
   const commands=[];
   const chrome={runtime:{id:'test',getURL:p=>'chrome-extension://test/'+p,onMessage:event()},
-   tabs:{get:async()=>({id:1,active:true,url:page.url()}),onActivated:event(),onUpdated:event(),onRemoved:event()},
+   tabs:{sendMessage:async()=>undefined,get:async()=>({id:1,active:true,url:page.url()}),onActivated:event(),onUpdated:event(),onRemoved:event()},
    commands:{onCommand:event()},action:{setBadgeText:async()=>{}},
    debugger:{onDetach:event(),attach:async()=>{assert.equal(attached,false);attached=true;},detach:async()=>{attached=false;chrome.debugger.onDetach.fire({tabId:1});},
     sendCommand:async(target,name,args)=>{commands.push(name);return cdp.send(name,args);}}};
@@ -28,7 +28,7 @@ const event = () => ({listeners:[],addListener(fn){this.listeners.push(fn);},fir
   let stored={};
   chrome.storage={local:{get:async()=>JSON.parse(JSON.stringify(stored)),set:async c=>Object.assign(stored,c)}};
   chrome.runtime.onConnect=event();
-  const context=vm.createContext({chrome,URL,Date:Clock,setTimeout(fn,ms){return setTimeout(()=>{clock+=ms;fn();},1);}});
+  const context=vm.createContext({chrome,URL,Date:Clock,setInterval,clearInterval,setTimeout(fn,ms){return setTimeout(()=>{clock+=ms;fn();},1);}});
   context.importScripts=file=>vm.runInContext(fs.readFileSync('extension/'+file,'utf8'),context);
   vm.runInContext(fs.readFileSync('extension/background.js','utf8'),context);
   const message=msg=>new Promise(resolve=>chrome.runtime.onMessage.listeners[0](msg,{id:'test',url:'chrome-extension://test/popup.html'},resolve));

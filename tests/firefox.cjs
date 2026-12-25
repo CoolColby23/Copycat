@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const { serve, pages, pageScripts } = require('./helpers.cjs');
 
 const event = () => ({ listeners: [], addListener(fn) { this.listeners.push(fn); }, removeListener() {}, fire(...a) { this.listeners.forEach(fn => fn(...a)); } });
-const PORT = 8771;
+const PORT = 8776;
 const plain = `<!doctype html><title>Fields</title>
   <textarea id="area"></textarea><textarea id="other"></textarea>
   <input id="line" type="text"><input id="secret" type="password">
@@ -59,7 +59,7 @@ const aceHtml = `<!doctype html><title>Ace</title><div id="ace" style="width:800
       commands: { onCommand: event() }
       // No chrome.debugger: this is the Firefox path.
     };
-    const context = vm.createContext({ chrome, URL, setTimeout, console });
+    const context = vm.createContext({ chrome, URL, setTimeout, setInterval, clearInterval, console });
     vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), context);
     vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
     const message = msg => new Promise(resolve => chrome.runtime.onMessage.listeners[0](msg, { id: 'test', url: 'moz-extension://test/popup.html' }, resolve));
@@ -78,7 +78,7 @@ const aceHtml = `<!doctype html><title>Ace</title><div id="ace" style="width:800
     // a real drag over user-select:none text selects it.
     await page.goto(`http://localhost:${PORT}/restricted`);
     await page.waitForFunction(() => document.readyState === 'complete');
-    const events = () => page.locator('textarea').evaluate(el => ['copy', 'cut', 'paste', 'contextmenu', 'selectstart'].map(type => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))));
+    const events = () => page.locator('textarea').evaluate(el => { el.value ||= 'text'; el.select(); return ['copy', 'cut', 'paste', 'contextmenu', 'selectstart'].map(type => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))); });
     // Right-click is off by default, so only the page's contextmenu blocker still runs.
     assert.deepEqual(await events(), [true, true, true, false, true]);
     const para = await page.locator('.blocked p').boundingBox();

@@ -67,7 +67,7 @@ async function rawCdp() {
       if (!root || !message.sessionId) return;
       chrome.debugger.onEvent.fire({ tabId: 1, ...(message.sessionId === root ? {} : { sessionId: message.sessionId }) }, message.method, message.params);
     });
-    const context = vm.createContext({ chrome, URL, Date, setTimeout });
+    const context = vm.createContext({ chrome, URL, Date, setTimeout, setInterval, clearInterval });
     context.importScripts = file => vm.runInContext(fs.readFileSync('extension/' + file, 'utf8'), context);
     vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
     const message = msg => new Promise(resolve => chrome.runtime.onMessage.listeners[0](msg, { id: 'test', url: 'chrome-extension://test/popup.html' }, resolve));

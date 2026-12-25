@@ -1,7 +1,8 @@
 (() => {
   'use strict';
-  const { normalize, effective } = globalThis.CopycatSettings;
-  const EDITORS = '.ace_editor, .monaco-editor, .CodeMirror, .cm-editor, [contenteditable="true"], [contenteditable=""]';
+  const { normalize, effective, DEFAULTS } = globalThis.CopycatSettings;
+  // Web terminals (xterm.js) are included: Ctrl+C, A and X are commands there.
+  const EDITORS = '.ace_editor, .monaco-editor, .CodeMirror, .cm-editor, .xterm, [contenteditable="true"], [contenteditable=""]';
   const ADAPTED = '.ace_editor, .monaco-editor, .CodeMirror, .cm-editor';
   const top = window === window.top;
   let settings = normalize();
@@ -15,6 +16,40 @@
   const KIND = { copy: 'copy', cut: 'copy', selectstart: 'select', dragstart: 'select', contextmenu: 'menu', paste: 'paste' };
   const SHORTCUT = { c: 'copy', x: 'copy', a: 'select', v: 'paste' };
   const active = kind => ready && rules.enabled && rules[kind];
+  const MAC = typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform || '');
+
+  // ---- Events that are the page's own business ------------------------------
+  // Shielding helps only when the browser has something to do by itself. With
+  // no text selected, nowhere to paste, or only an image on the clipboard, the
+  // browser does nothing, so a page that listens is adding a feature (copying
+  // cells or shapes, uploading a pasted screenshot), not blocking one.
+  const elementOf = node => (node?.nodeType === 1 ? node : node?.parentElement);
+  // Scripts can't always see a selection or field inside a shadow tree.
+  const mayHideShadow = element => element.getRootNode?.() !== document || Boolean(element.shadowRoot) || element.localName?.includes('-');
+  function nothingSelected(target) {
+    const element = elementOf(target);
+    if (!element?.matches) return false;
+    if (element.matches('input, textarea')) return typeof element.selectionStart === 'number' && element.selectionStart === element.selectionEnd;
+    if (mayHideShadow(element)) return false;
+    const selection = getSelection();
+    return !selection || (selection.isCollapsed && !String(selection));
+  }
+  function nowhereToPaste(target) {
+    const element = elementOf(target);
+    if (!element?.matches) return false;
+    return !element.closest('input, textarea') && !element.isContentEditable && document.designMode !== 'on' && !mayHideShadow(element);
+  }
+  function pagesOwn(event, kind, target) {
+    if (kind === 'copy') return nothingSelected(target);
+    if (kind === 'paste') {
+      const types = event.clipboardData ? Array.from(event.clipboardData.types || []) : [];
+      return (types.includes('Files') && !types.includes('text/plain')) || nowhereToPaste(target);
+    }
+    // Drag and drop the page built itself: boards, lists, file trees. Dragging
+    // selected text starts on a text node and is still shielded.
+    if (event.type === 'dragstart') return target?.nodeType === 1 && Boolean(target.closest?.('[draggable="true" i]'));
+    return false;
+  }
 
   // Register before page listeners. Native browser default actions remain intact.
   const intercept = event => {
@@ -29,8 +64,11 @@
     let kind = KIND[event.type];
     if (event.type === 'keydown') {
       // Fast path: most keydowns are plain typing and never touch the DOM.
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (!(event.metaKey || (event.ctrlKey && !MAC)) || event.altKey) return;
       kind = SHORTCUT[event.key?.toLowerCase()];
+      // With Shift only V is a clipboard shortcut (paste without formatting);
+      // the others belong to the page or the browser.
+      if (event.shiftKey && kind !== 'paste') return;
     }
     if (event.type === 'paste' && active('plain') && pastePlain(event)) return;
     if (!kind || !active(kind)) return;
@@ -56,6 +94,7 @@
       // document by falling back to a hidden textarea's native behavior.
       return;
     }
+    if (pagesOwn(event, kind, target)) return;
     event.stopImmediatePropagation();
     stats[kind]++;
   };
@@ -68,14 +107,31 @@
     }
   }, true);
 
+  // ---- Adopted style sheets -------------------------------------------------
+  // Older Firefox gives content scripts an unusable adoptedStyleSheets list, so
+  // there the page's own view of it is used. The sheets hold only fixed CSS.
+  const pageView = typeof document.adoptedStyleSheets?.push !== 'function' && document.wrappedJSObject ? window.wrappedJSObject : null;
+  const adopted = () => (pageView ? pageView.document : document).adoptedStyleSheets;
+  function makeSheet(css) {
+    const made = pageView ? new pageView.CSSStyleSheet() : new CSSStyleSheet();
+    made.replaceSync(css);
+    return made;
+  }
+  function useSheet(item, on) {
+    const list = adopted();
+    const at = list.indexOf(item);
+    if (on && at < 0) list.push(item);
+    else if (!on && at >= 0) list.splice(at, 1);
+  }
+
   // ---- Text selection CSS ---------------------------------------------------
   // The override forces a style recalculation of every element, so it is only
   // adopted once the page actually makes something unselectable: checked when
   // you press, drag or select-all over text (Chrome resolves user-select per
   // element, so the pressed node tells us). In the copycat layer, its
   // !important also beats unlayered !important page rules.
-  const CSS = `@layer copycat { *:not(.ace_editor, .monaco-editor, .CodeMirror, .cm-editor, [contenteditable],
-    .ace_editor *, .monaco-editor *, .CodeMirror *, .cm-editor *, [contenteditable] *) {
+  const CSS = `@layer copycat { *:not(.ace_editor, .monaco-editor, .CodeMirror, .cm-editor, .xterm, [contenteditable],
+    .ace_editor *, .monaco-editor *, .CodeMirror *, .cm-editor *, .xterm *, [contenteditable] *) {
     -webkit-user-select: text !important; user-select: text !important; } }`;
   let selectionBlocked = false;
   const unselectable = node => {
@@ -172,7 +228,7 @@
   }
   function hiddenSelectionRules() {
     let count = 0;
-    for (const item of [...document.styleSheets, ...document.adoptedStyleSheets.filter(item => item !== sheet && item !== revealSheet)]) {
+    for (const item of [...document.styleSheets, ...adopted()].filter(item => item !== sheet && item !== revealSheet)) {
       let list;
       try { list = item.cssRules; } catch { continue; } // Cross-origin sheet.
       for (const rule of cssRulesOf(list)) {
@@ -187,7 +243,7 @@
   function noticeHiddenSelection() {
     if (selectionHidden || !active('select')) return;
     // Rescan only when the page's style sheets change.
-    const count = document.styleSheets.length + document.adoptedStyleSheets.length;
+    const count = document.styleSheets.length + adopted().length;
     if (count === lastSheetCount) return;
     lastSheetCount = count;
     if (!hiddenSelectionRules()) return;
@@ -201,19 +257,8 @@
 
   function apply() {
     rules = effective(settings, location.hostname);
-    if (!sheet) {
-      sheet = new CSSStyleSheet();
-      sheet.replaceSync(CSS);
-    }
-    if (!revealSheet) {
-      revealSheet = new CSSStyleSheet();
-      revealSheet.replaceSync(REVEAL);
-    }
-    const others = document.adoptedStyleSheets.filter(item => item !== sheet && item !== revealSheet);
-    const add = [];
-    if (active('select') && selectionBlocked) add.push(sheet);
-    if (active('select') && selectionHidden) add.push(revealSheet);
-    document.adoptedStyleSheets = [...others, ...add];
+    if (selectionBlocked) useSheet(sheet ??= makeSheet(CSS), active('select'));
+    if (selectionHidden) useSheet(revealSheet ??= makeSheet(REVEAL), active('select'));
     autofill(active('autofill'));
     // Lets the toolbar icon show the off state without the "tabs" permission.
     if (top) chrome.runtime?.sendMessage?.({ type: 'site-state', enabled: rules.enabled })?.catch?.(() => {});
@@ -222,11 +267,21 @@
   // ---- Copying text ---------------------------------------------------------
   function clean(text) {
     return String(text)
-      .replace(/[​-‍⁠﻿­]/g, '') // zero-width characters and soft hyphens
+      .replace(/[\u200B\u2060\uFEFF\u00AD]/g, '') // zero-width characters and soft hyphens
+      // Zero-width joiners: padding between these characters, but part of the
+      // spelling in emoji (family, flags) and in Persian, Hindi and others.
+      .replace(/(?<=^|[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{N}\p{P}\s])[\u200C\u200D]+/gu, '')
       .replace(/ /g, ' ')
       .replace(/[ \t]+$/gm, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+  }
+  // Text that CSS hides, without the code of embedded scripts and styles.
+  function hiddenText(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let text = '';
+    while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest('script, style, noscript, template')) text += walker.currentNode.data;
+    return text;
   }
   function pseudoText(root) {
     const parts = [];
@@ -244,8 +299,10 @@
   // CSS hides (textContent) and pseudo-element content when nothing renders.
   function textOf(element) {
     let text = element.innerText || '';
-    if (!text.trim()) text = element.textContent || '';
-    if (!text.trim() && element.shadowRoot) text = element.shadowRoot.textContent || '';
+    if (!text.trim() && element.shadowRoot) {
+      text = [...element.shadowRoot.children].filter(child => !child.matches('script, style, link, template')).map(textOf).filter(Boolean).join('\n');
+    }
+    if (!text.trim()) text = hiddenText(element);
     if (!text.trim()) text = pseudoText(element);
     return clean(text);
   }
@@ -277,6 +334,13 @@
 
   // ---- Element picker -------------------------------------------------------
   let picker = null;
+  // Puts an overlay above everything, including an open modal dialog, which
+  // otherwise covers and disables whatever is outside it.
+  function mount(host) {
+    const dialog = [...document.querySelectorAll('dialog:modal')].at(-1);
+    (dialog || document.documentElement).append(host);
+    try { host.popover = 'manual'; host.showPopover(); } catch { /* z-index has to do */ }
+  }
   // One toast at a time; a new message replaces the current one.
   let toastHost = null;
   let toastTimer = 0;
@@ -288,7 +352,7 @@
     const shadow = host.attachShadow({ mode: 'closed' });
     shadow.innerHTML = '<div role="status" aria-live="polite" style="font:600 13px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px #0004;max-width:calc(100vw - 48px)"></div>';
     shadow.firstChild.textContent = message;
-    document.documentElement.append(host);
+    mount(host);
     toastHost = host;
     toastTimer = setTimeout(() => { host.remove(); if (toastHost === host) toastHost = null; }, ms);
   }
@@ -297,16 +361,29 @@
     for (const node of element.childNodes) if (node.nodeType === 3 && node.textContent.trim()) return true;
     return false;
   }
+  const parentOf = element => element.parentElement || element.getRootNode?.()?.host || null;
+  // Everything under a point, innermost open shadow tree first.
+  function stackAt(x, y) {
+    let stack = [];
+    let root = document;
+    for (let depth = 0; root && depth < 20; depth++) {
+      const found = root.elementsFromPoint(x, y).filter(element => element !== picker.host && element.getRootNode() === root);
+      stack = [...found, ...stack];
+      root = found.find(element => element.shadowRoot)?.shadowRoot;
+    }
+    return stack;
+  }
   function elementAt(x, y) {
-    const stack = document.elementsFromPoint(x, y).filter(element => element !== picker.host);
+    const stack = stackAt(x, y);
     // Skip transparent overlays: prefer the topmost element that holds text itself.
     return stack.find(directText) || stack.find(element => element.innerText?.trim()) || stack[0];
   }
   // Elements in document order, dropping any that sit inside another picked one.
   function outermost(elements) {
     const unique = [...new Set(elements)].filter(Boolean);
+    const inside = element => { for (let up = parentOf(element); up; up = parentOf(up)) if (unique.includes(up)) return true; return false; };
     return unique
-      .filter(element => !unique.some(other => other !== element && other.contains(element)))
+      .filter(element => !inside(element))
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   }
   const TIP = 'Click or Enter to copy · M for Markdown · Shift+click to add more · ↑ ↓ resize · Esc to cancel';
@@ -321,7 +398,7 @@
       .box.picked{border-style:dashed;background:rgb(255 122 69/.2);transition:none}
       .tip{position:fixed;left:50%;top:16px;transform:translateX(-50%);max-width:calc(100vw - 32px);text-align:center;font:600 12px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:8px 14px;border-radius:16px;box-shadow:0 8px 24px #0004}
       </style><div class="box"></div><div class="tip"></div>`;
-    document.documentElement.append(host);
+    mount(host);
     picker = { host, shadow, box: shadow.querySelector('.box'), tip: shadow.querySelector('.tip'), current: null, trail: [], picked: new Map() };
     picker.tip.textContent = TIP;
     const place = (box, element) => {
@@ -355,7 +432,7 @@
       stopPicker();
       const blocks = outermost(elements).length;
       const text = markdown && globalThis.CopycatMarkdown
-        ? outermost(elements).map(element => CopycatMarkdown.fromNode(element)).filter(Boolean).join('\n\n')
+        ? outermost(elements).map(element => CopycatMarkdown.fromNode(element) || textOf(element)).filter(Boolean).join('\n\n')
         : outermost(elements).map(textOf).filter(Boolean).join('\n\n');
       Promise.resolve(copyText(text)).then(ok => toast(ok
         ? `Copied ${[...text].length.toLocaleString('en-US')} characters${blocks > 1 ? ` from ${blocks} blocks` : ''}`
@@ -391,8 +468,8 @@
           block(event);
           if (event.shiftKey) toggle(picker.current);
           else finish(picker.picked.size ? [...picker.picked.keys()] : [picker.current]);
-        } else if (event.key === 'ArrowUp' && picker.current?.parentElement && picker.current.parentElement !== document.documentElement) {
-          block(event); picker.trail.push(picker.current); show(picker.current.parentElement);
+        } else if (event.key === 'ArrowUp' && picker.current && parentOf(picker.current) && parentOf(picker.current) !== document.documentElement) {
+          block(event); picker.trail.push(picker.current); show(parentOf(picker.current));
         } else if (event.key === 'ArrowDown' && picker.trail.length) { block(event); show(picker.trail.pop()); }
       }
     };
@@ -416,19 +493,23 @@
   // that the background cuts out of a screenshot of the visible tab.
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const viewport = () => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio || 1 });
-  function visibleRect(element) {
-    const box = element.getBoundingClientRect();
-    const left = Math.max(0, box.left), top = Math.max(0, box.top);
-    const right = Math.min(innerWidth, box.right), bottom = Math.min(innerHeight, box.bottom);
+  // Where a page rectangle shows on screen, cut to the visible part. The two
+  // differ while the page is magnified by pinching. Null when out of view.
+  function onScreen({ x, y, width, height }) {
+    const { scale = 1, offsetLeft = 0, offsetTop = 0 } = globalThis.visualViewport || {};
+    const left = Math.max(0, (x - offsetLeft) * scale), top = Math.max(0, (y - offsetTop) * scale);
+    const right = Math.min(innerWidth, (x + width - offsetLeft) * scale), bottom = Math.min(innerHeight, (y + height - offsetTop) * scale);
     return right - left > 4 && bottom - top > 4 ? { x: left, y: top, width: right - left, height: bottom - top } : null;
   }
+  const visibleRect = element => onScreen(element.getBoundingClientRect());
   // Pixels of an <img>, <canvas> or <video>, upscaled when small (OCR reads
   // ~30 px letters best). Null when the image is cross-origin (tainted).
   function pixelsOf(media) {
     const width = media.naturalWidth || media.videoWidth || media.width;
     const height = media.naturalHeight || media.videoHeight || media.height;
     if (!width || !height) return null;
-    const scale = Math.min(3, Math.max(1, 1800 / Math.max(width, height)));
+    // Big photos are scaled down: extension messages have a 64 MB limit.
+    const scale = Math.min(3, Math.max(1, 1800 / Math.max(width, height)), 4000 / Math.max(width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
@@ -466,7 +547,7 @@
       .box{position:fixed;display:none;border:2px solid #ff7a45;box-shadow:0 0 0 100vmax rgb(30 27 46/.3)}
       .tip{position:fixed;left:50%;top:16px;transform:translateX(-50%);max-width:calc(100vw - 32px);text-align:center;font:600 12px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:8px 14px;border-radius:16px;box-shadow:0 8px 24px #0004}
       </style><div class="shade"></div><div class="box"></div><div class="tip">Drag over the text you want to copy · Esc to cancel</div>`;
-    document.documentElement.append(host);
+    mount(host);
     const box = shadow.querySelector('.box');
     const shade = shadow.querySelector('.shade');
     let start = null;
@@ -490,7 +571,7 @@
         stopArea();
         if (!chosen || chosen.width < 8 || chosen.height < 8) { toast('Drag a larger area to copy its text.'); return; }
         await nextFrame(); // Let the overlay disappear before the screenshot.
-        chrome.runtime?.sendMessage?.({ type: 'ocr-area', rect: chosen, ...viewport() })?.catch?.(() => toast('Copycat needs a reload on this page. Reload, then try again.'));
+        chrome.runtime?.sendMessage?.({ type: 'ocr-area', rect: onScreen(chosen), ...viewport() })?.catch?.(() => toast('Copycat needs a reload on this page. Reload, then try again.'));
       },
       // The browser took the pointer (a gesture or a lost touch): start over.
       pointercancel: () => { start = null; rect = null; box.style.display = 'none'; shade.style.display = ''; },
@@ -589,6 +670,9 @@
         if (!top) return;
         respond({ ready, rules, stats: { ...stats }, editors: editorsOnPage(), blockers: blockers() });
         return;
+      case 'site-state':
+        if (top && ready) respond({ enabled: rules.enabled });
+        return;
       case 'copy-plain': {
         const text = clean(selectedText() || message.fallback || '');
         Promise.resolve(copyText(text)).then(ok => { toast(ok ? 'Copied as plain text' : 'Copy failed. Try again.'); respond({ ok }); });
@@ -645,7 +729,8 @@
   });
   chrome.storage.local.get(null).then(value => { settings = normalize(value); ready = true; apply(); });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
+    // Sync and update status are saved here too, but don't concern pages.
+    if (area !== 'local' || !Object.keys(changes).some(key => key in DEFAULTS)) return;
     const next = { ...settings };
     for (const [key, change] of Object.entries(changes)) next[key] = change.newValue;
     settings = normalize(next);
@@ -653,5 +738,5 @@
   });
   if (!document.documentElement) document.addEventListener('DOMContentLoaded', () => ready && apply(), { once: true });
   // Test hooks (no extension API involved).
-  globalThis.__copycatTest = { textOf, clean, copyText, startPicker, stopPicker, blockers, claimTyping, insertTyping, startArea, stopArea, imageForOcr, hiddenSelectionRules, revealActive: () => document.adoptedStyleSheets.includes(revealSheet), selectionActive: () => document.adoptedStyleSheets.includes(sheet), pickerActive: () => Boolean(picker) };
+  globalThis.__copycatTest = { textOf, clean, copyText, startPicker, stopPicker, blockers, claimTyping, insertTyping, startArea, stopArea, imageForOcr, hiddenSelectionRules, revealActive: () => adopted().includes(revealSheet), selectionActive: () => adopted().includes(sheet), pickerActive: () => Boolean(picker) };
 })();

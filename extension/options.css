@@ -42,3 +42,6 @@ footer a{color:var(--cc-accent-text)}
 .rules-head input{width:200px;max-width:60%}
 .firefox .only-chrome,:root:not(.firefox) .only-firefox{display:none}
 a.button{text-decoration:none;display:inline-block}
+
+.lede strong{display:inline}
+.control+.buttons{margin-top:12px}

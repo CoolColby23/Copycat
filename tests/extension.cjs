@@ -123,6 +123,21 @@ const PORT = 8775;
     assert.equal(await options.locator('#updates').isChecked(), false, 'update checks are off by default');
     assert.deepEqual(optionErrors, []);
 
+    // 4a. On a page Copycat can't run on, the popup still shows and sets the
+    // switches for everywhere, but not for this site.
+    const popup = await context.newPage();
+    popup.on('pageerror', e => optionErrors.push(e.message));
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await popup.locator('#copy:not([disabled])').waitFor();
+    assert.equal(await popup.locator('#copy').isChecked(), true);
+    assert.equal(await popup.locator('#menu').isChecked(), false);
+    assert.equal(await popup.locator('input[name=scope][value=site]').isDisabled(), true);
+    assert.equal(await popup.locator('#enabled').isDisabled(), true);
+    await popup.locator('#plain').check();
+    for (let i = 0; i < 50 && !(await worker.evaluate(async () => (await chrome.storage.local.get('plain')).plain)); i++) await new Promise(r => setTimeout(r, 50));
+    assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get('plain')).plain), true);
+    await popup.close();
+
     // 5. Sync, with the browser's real storage.sync: off until switched on,
     // then local edits reach it and changes from "another device" come back.
     const waitFor = async (check, label) => {

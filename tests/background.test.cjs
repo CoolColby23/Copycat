@@ -45,7 +45,7 @@ function load(stored = {}, {firefox = false, sync = null, holdPushes = false} = 
   // Sync waits 1.5 s after an edit before pushing; tests shorten that.
   // holdPushes keeps a scheduled push waiting, as during the real pause.
   const timer = holdPushes ? () => 1 : sync ? (fn, ms) => setTimeout(fn, Math.min(ms, 20)) : setTimeout;
-  const context = vm.createContext({chrome, URL, setTimeout: timer, clearTimeout, fetch: (...a) => calls.fetch(...a)});
+  const context = vm.createContext({chrome, URL, setTimeout: timer, clearTimeout, setInterval, clearInterval, fetch: (...a) => calls.fetch(...a)});
   calls.fetch = async () => { throw Error('offline'); };
   context.importScripts = file => vm.runInContext(fs.readFileSync(`extension/${file}`, 'utf8'), context);
   vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
@@ -272,4 +272,84 @@ test('a pull is dropped when the settings change while the account is being read
   await settle();
   assert.deepEqual(stored.sites, {'mine.com': false}, 'the newer local edit survives');
   assert.notEqual(stored.theme, 'light');
+});
+const model = () => { const c = vm.createContext({}); vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), c); return c.CopycatSettings; };
+const copy = value => JSON.parse(JSON.stringify(value));
+test('two account changes in a row: the first one\'s echo does not overwrite the second', async () => {
+  const cloud = account();
+  const S = model();
+  Object.assign(cloud.data, copy(S.toSync({version: 2, sites: {'a.com': false}})));
+  const {chrome, stored} = load({version: 2, sync: true, sites: {'a.com': false}}, {sync: cloud});
+  const area = cloud.area();
+  await area.set(copy(S.toSync({version: 2, sites: {'a.com': false, 'b.com': false}})));
+  await settle(5);
+  await area.set(copy(S.toSync({version: 2, sites: {'a.com': false, 'b.com': false, 'c.com': false}})));
+  await settle(150);
+  assert.deepEqual(Object.keys(cloud.data.sites0), ['a.com', 'b.com', 'c.com'], 'the account keeps the newest rules');
+  assert.deepEqual(Object.keys(stored.sites), ['a.com', 'b.com', 'c.com'], 'and this device gets them');
+  assert.equal(cloud.writes, 2, 'nothing was written back');
+});
+test('a rule list that has only partly arrived is not taken for a shorter list', async () => {
+  const cloud = account();
+  const S = model();
+  const sites = {};
+  for (let i = 0; i < 600; i++) sites[`host-${String(i).padStart(3, '0')}.example.org`] = false;
+  const {chrome, stored} = load({version: 2, sync: true, sites}, {sync: cloud});
+  const items = copy(S.toSync({version: 2, sites: {...sites, 'new.com': true}}));
+  assert.ok(items.shards > 1);
+  const {sites1, ...first} = items;
+  await cloud.area().set(first);
+  await settle(150);
+  assert.equal(Object.keys(stored.sites).length, 600, 'waits for the rest');
+  await cloud.area().set({sites1});
+  await settle(150);
+  assert.equal(Object.keys(stored.sites).length, 601);
+  // A device that turns sync on mid-arrival waits too, and pushes nothing.
+  const late = account();
+  Object.assign(late.data, copy(first));
+  const second = load({version: 2, sites: {'mine.com': true}}, {sync: late});
+  await second.chrome.storage.local.set({sync: true});
+  await settle(150);
+  assert.equal(late.writes, 0);
+  assert.match(second.stored.syncInfo.error, /still arriving/);
+  await late.area().set({sites1});
+  await settle(150);
+  assert.equal(Object.keys(second.stored.sites).length, 602, 'then adopts the account and keeps its own rule');
+  assert.equal(second.stored.syncJoining, undefined);
+  assert.equal(second.stored.syncInfo.error, undefined);
+});
+test('an edit made just before the browser closed is pushed on the next start, not reverted', async () => {
+  const cloud = account();
+  const S = model();
+  Object.assign(cloud.data, copy(S.toSync({version: 2, sites: {}})));
+  const before = load({version: 2, sync: true, sites: {}}, {sync: cloud, holdPushes: true});
+  await before.chrome.storage.local.set({sites: {'late.com': false}});
+  await settle();
+  assert.deepEqual(cloud.data.sites0, undefined, 'closed before the push');
+  cloud.devices.length = 0;
+  const after = load(copy(before.stored), {sync: cloud});
+  await after.chrome.runtime.onStartup.fire();
+  await settle(150);
+  assert.deepEqual(after.stored.sites, {'late.com': false});
+  assert.deepEqual(cloud.data.sites0, {'late.com': false});
+  assert.equal(after.stored.syncPending, undefined);
+});
+test('menu title asks the page when the background has forgotten the tab', async () => {
+  const {chrome, calls} = load();
+  chrome.tabs.sendMessage = async (id, message) => message.type === 'site-state' ? {enabled: false} : undefined;
+  await chrome.tabs.onActivated.fire({tabId: 12});
+  await settle(5);
+  assert.deepEqual(calls.updates.at(-1), ['toggle-site', 'Turn Copycat on for this site']);
+});
+test('settings exported by v2 import unchanged; a parent rule is respected', () => {
+  const S = model();
+  // Written by v2.0.0's own Export.
+  const exported = {version: 2, copy: true, select: false, menu: true, paste: true, autofill: true, sites: {'a.com': false, 'b.com': {menu: false, enabled: true}}, typing: {cps: 45, countdown: 3, exact: false}, theme: 'dark', snippets: false};
+  const now = copy(S.normalize(exported));
+  for (const key of Object.keys(exported)) assert.deepEqual(now[key], exported[key], key);
+  assert.equal(now.plain, false);
+  assert.equal(now.updates, false);
+  const settings = S.normalize({version: 2, sites: {'example.com': {copy: false}}});
+  assert.equal(S.inherited(settings, 'www.example.com', 'copy'), false);
+  assert.equal(S.inherited(settings, 'example.com', 'copy'), true);
 });

@@ -8,8 +8,9 @@
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'BUTTON', 'SELECT', 'TEXTAREA', 'svg', 'SVG']);
   const BLOCK = new Set(['ADDRESS', 'ARTICLE', 'ASIDE', 'DETAILS', 'DIV', 'DL', 'DT', 'DD', 'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'HEADER', 'MAIN', 'NAV', 'P', 'SECTION', 'SUMMARY']);
 
-  // Placeholders survive whitespace tidying: a hard line break, and the
-  // spaces that indent list continuation lines.
+  // Placeholders survive whitespace tidying: a hard line break, the spaces
+  // that indent list continuation lines, and code blocks (their number between
+  // two NULs), whose own spacing must stay exact.
   const BREAK = '\u0001';
   const INDENT = '\u0002';
   const escape = text => text
@@ -27,7 +28,8 @@
     const pad = /^`|`$/.test(text) ? ' ' : '';
     return `${ticks}${pad}${text}${pad}${ticks}`;
   }
-  const hidden = node => node.hidden || node.getAttribute?.('aria-hidden') === 'true';
+  // Copied fragments aren't in the page, so only live nodes have a computed style.
+  const hidden = node => node.hidden || node.getAttribute?.('aria-hidden') === 'true' || (node.isConnected && getComputedStyle(node).display === 'none');
   const absolute = (node, attribute) => {
     const raw = node.getAttribute(attribute) || '';
     try { return new URL(raw, node.baseURI || document.baseURI).href; } catch { return raw; }
@@ -61,12 +63,14 @@
     return `\n\n${items.join('\n')}\n\n`;
   }
 
-  function table(node) {
+  function table(node, state) {
     const rows = [...node.querySelectorAll('tr')].filter(row => row.closest('table') === node);
     if (!rows.length) return '';
+    // One row around a code block is layout (line numbers beside code), not data.
+    if (rows.length === 1 && node.querySelector('pre')) return [...rows[0].children].map(cell => `\n\n${block(cell, state)}\n\n`).join('');
     const cells = rows.map(row => [...row.children]
       .filter(cell => /^T[HD]$/.test(cell.tagName))
-      .map(cell => inline(cell, { pre: false }).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
+      .map(cell => inline(cell, { ...state, cell: true }).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
     const width = Math.max(...cells.map(row => row.length));
     const line = row => `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`;
     const [head, ...body] = cells;
@@ -87,6 +91,7 @@
       case 'HR': return '\n\n---\n\n';
       case 'H1': case 'H2': case 'H3': case 'H4': case 'H5': case 'H6': {
         const text = inline(node, state).replace(/\s+/g, ' ').trim();
+        if (state.link) return `${text} `; // A linked card: the link can't hold a heading.
         return text ? `\n\n${'#'.repeat(Number(tag[1]))} ${text}\n\n` : '';
       }
       case 'STRONG': case 'B': return wrap('**', inline(node, state));
@@ -99,11 +104,14 @@
         const code = node.textContent.replace(/\n$/, '');
         const source = node.querySelector('code') || node;
         const language = (/(?:^|\s)(?:language|lang)-([\w+#.-]+)/.exec(`${source.className} ${node.className}`) || [])[1] || '';
+        // A table cell or link holds one line only.
+        if (state.cell || state.link) return code.trim() ? inlineCode(code.trim().replace(/\s+/g, ' ')) : '';
         const ticks = fence(code);
-        return `\n\n${ticks}${language}\n${code}\n${ticks}\n\n`;
+        state.code.push(`${ticks}${language}\n${code}\n${ticks}`);
+        return `\n\n\u0000${state.code.length - 1}\u0000\n\n`;
       }
       case 'A': {
-        const text = inline(node, state).trim();
+        const text = inline(node, { ...state, link: true }).replace(new RegExp(BREAK, 'g'), ' ').replace(/\s+/g, ' ').trim();
         const href = node.getAttribute('href');
         if (!href || href.startsWith('javascript:')) return text;
         const url = absolute(node, 'href');
@@ -117,7 +125,7 @@
       }
       case 'UL': case 'OL': return list(node, state);
       case 'LI': return block(node, state); // A lone <li> from a partial selection.
-      case 'TABLE': return table(node);
+      case 'TABLE': return table(node, state);
       case 'BLOCKQUOTE': {
         const body = block(node, state).trim().replace(/\n\s*\n/g, '\n\n');
         return body ? `\n\n${body.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')}\n\n` : '';
@@ -139,22 +147,41 @@
     return out;
   }
 
-  function finish(markdown) {
-    // Set code blocks aside so their spacing is untouched.
-    const code = [];
-    let text = markdown.replace(/\n(`{3,})[^\n]*\n[\s\S]*?\n\1\n/g, match => {
-      code.push(match.trim());
-      return `\n\n\u0000${code.length - 1}\u0000\n\n`;
-    });
-    text = text
+  function finish(markdown, code) {
+    const text = markdown
       .split('\n')
       .map(line => line.replace(/ {2,}/g, ' ').trim())
       .join('\n')
       .replace(/\n{3,}/g, '\n\n')
       .replace(new RegExp(BREAK, 'g'), '  ')
       .replace(new RegExp(INDENT, 'g'), ' ')
-      .replace(/\u0000(\d+)\u0000/g, (m, i) => code[Number(i)]);
+      // Code goes back in, indented or quoted like the line it stands on.
+      .replace(/^(.*?)\u0000(\d+)\u0000/gm, (m, before, i) => {
+        const margin = before.replace(/[^>\s]/g, ' ');
+        return before + code[Number(i)].split('\n').map((line, n) => (n && (line || margin.includes('>')) ? margin + line : line)).join('\n');
+      });
     return text.trim();
+  }
+
+  // A selection of some list items or table rows comes without the list or
+  // table around them. Put back copies of those elements (not their contents).
+  function rewrap(fragment, context) {
+    const parts = { LI: 'UL, OL', TR: 'TABLE', TD: 'TABLE', TH: 'TABLE', TBODY: 'TABLE', THEAD: 'TABLE', TFOOT: 'TABLE' };
+    const outer = parts[fragment.firstElementChild?.tagName];
+    let root = fragment;
+    for (let element = context; outer && element; element = element.parentElement) {
+      const copy = element.cloneNode(false);
+      if (element.tagName === 'OL') {
+        // Keep the numbers: count the items before the first selected one.
+        const range = getSelection()?.rangeCount ? getSelection().getRangeAt(0) : null;
+        const before = range ? [...element.children].filter(item => item.tagName === 'LI' && range.comparePoint(item, item.childNodes.length) < 0).length : 0;
+        copy.setAttribute('start', (Number(element.getAttribute('start')) || 1) + before);
+      }
+      copy.append(root);
+      root = copy;
+      if (element.matches(outer)) return root;
+    }
+    return fragment;
   }
 
   // Markdown for a node or fragment. `context` is the element the content
@@ -167,8 +194,9 @@
       wrapper.className = pre.className;
       wrapper.append(node);
       root = wrapper;
-    }
-    return finish(render(root, { pre: false }));
+    } else if (node.nodeType === 11) root = rewrap(node, context);
+    const code = [];
+    return finish(render(root, { pre: false, code }), code);
   }
 
   function fromSelection(selection = getSelection()) {

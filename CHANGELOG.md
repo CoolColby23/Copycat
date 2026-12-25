@@ -23,6 +23,12 @@ Each GitHub release's notes come from its section below. To ship a release, run 
 - Fixed the empty snippets note in the popup, which was drawn as a cramped pill.
 - *Read area* now closes an open picker first instead of doing nothing, and the picker closes an open area selector.
 - Dragging past the edge of the window while reading an area now stops at the edge.
+- **Fewer clashes with ordinary sites**: Copycat now steps aside where the browser would do nothing by itself. Pasting a screenshot into a comment box uploads again, spreadsheets and whiteboards can copy their own cells and shapes, drag-and-drop boards work, and web terminals keep Ctrl+C, A and X. On a Mac, only Cmd shortcuts are treated as clipboard shortcuts.
+- The picker, area selector and messages now show above open dialogs. The picker reads text inside web components, and *Read area* works on a page you've magnified by pinching.
+- Copying plain text keeps joined emoji and Persian and Hindi spelling intact, and hidden text no longer brings along the page's code.
+- Setting a switch for one site now sticks when a rule on its parent domain says otherwise.
+- On pages Copycat can't run on, the popup now shows your real switches and lets you change them for every site.
+- Domains with ports or accented letters can be added as site rules. *Reset everything* also clears saved snippets.
 - *Customize shortcuts* in Firefox 128–136, which can't open the shortcut editor for add-ons, now says where to find it.
 
 ## [2.0.0]

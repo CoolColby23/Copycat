@@ -99,7 +99,7 @@ function showSync(info) {
 const refreshSync = () => chrome.runtime.sendMessage?.({ type: 'sync-status' })?.then(showSync, () => {});
 $('sync').addEventListener('change', async () => {
   if ($('sync').checked) await chrome.storage.local.set({ sync: true });
-  else await chrome.storage.local.remove(['sync', 'syncInfo']);
+  else await chrome.storage.local.remove(['sync', 'syncInfo', 'syncPending', 'syncJoining']);
   refreshSync();
 });
 $('sync-now').addEventListener('click', async () => {
@@ -120,11 +120,12 @@ $('shortcuts').addEventListener('click', async () => {
 });
 $('rule-filter').addEventListener('input', render);
 function parseHost(raw) {
-  let value = raw.trim().toLowerCase();
+  let value = raw.trim().toLowerCase().replace(/^([a-z]+:\/\/)?\*\./, '$1');
   if (!value) return null;
-  try { if (value.includes('/')) value = new URL(value.includes('://') ? value : `https://${value}`).hostname; } catch { return null; }
-  value = value.replace(/^\*\./, '').replace(/\.$/, '');
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(value) || /^\[[0-9a-f:]+\]$/.test(value) ? value : null;
+  // The URL parser also handles ports and turns bücher.de into its xn-- form.
+  try { value = new URL(value.includes('://') ? value : `https://${value}`).hostname; } catch { return null; }
+  value = value.replace(/\.$/, '');
+  return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(value) || /^\[[0-9a-f:]+\]$/.test(value) ? value : null;
 }
 $('add-rule').addEventListener('submit', event => {
   event.preventDefault();
@@ -157,6 +158,7 @@ $('import').addEventListener('change', async () => {
 $('reset').addEventListener('click', async () => {
   if (!confirm('Reset all Copycat settings and site rules?')) return;
   await chrome.storage.local.clear();
+  await chrome.storage.session?.remove('snippets');
   await save(normalize(DEFAULTS));
 });
 chrome.storage.onChanged?.addListener((changes, area) => {

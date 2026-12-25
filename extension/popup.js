@@ -1,5 +1,5 @@
 'use strict';
-const { normalize, effective, setRule, supportedUrl, speedLabel, estimate, applyTheme, SPEEDS, FEATURES } = CopycatSettings;
+const { normalize, effective, inherited, setRule, supportedUrl, speedLabel, estimate, applyTheme, SPEEDS, FEATURES } = CopycatSettings;
 const $ = id => document.getElementById(id);
 let tab;
 let host;
@@ -21,7 +21,14 @@ for (const cps of SPEEDS) $('speed').append(new Option(speedLabel(cps), cps));
 
 function display() {
   applyTheme(settings.theme);
-  if (!host) return;
+  if (!host) {
+    // No website here, but the switches for everywhere still apply.
+    for (const key of FEATURES) $(key).checked = settings[key];
+    $('speed').value = settings.typing.cps;
+    updateMeta();
+    renderSnippets();
+    return;
+  }
   const rules = effective(settings, host);
   const own = settings.sites[host];
   $('enabled').checked = rules.enabled;
@@ -92,7 +99,9 @@ async function init() {
       $('site').textContent = 'A little out of reach';
       $('status').textContent = 'Open a regular website. Your browser protects its internal pages and add-on store.';
       $('status').dataset.locked = '1';
-      updateMeta();
+      document.querySelector('input[name="scope"][value="site"]').disabled = true;
+      for (const key of FEATURES) $(key).disabled = false;
+      display();
       return;
     }
     host = url.hostname;
@@ -108,8 +117,9 @@ for (const key of FEATURES) {
   $(key).addEventListener('change', () => {
     if (scope === 'site') {
       const value = $(key).checked;
-      // Store only differences from the global switch to keep rules tidy.
-      save({ sites: setRule(settings, host, key, value === settings[key] ? undefined : value) });
+      // Store only differences from what the site would get anyway (a parent
+      // domain's rule or the global switch) to keep rules tidy.
+      save({ sites: setRule(settings, host, key, value === inherited(settings, host, key) ? undefined : value) });
     } else save({ [key]: $(key).checked });
   });
 }

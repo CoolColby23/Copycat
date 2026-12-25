@@ -46,6 +46,9 @@ test('restores clipboard, selection, right-click and native shortcuts', async ()
   assert.equal(h.event('keydown', {key:'s',ctrlKey:true}), false);
   assert.equal(h.event('keydown', {key:'v'}), false);
   assert.equal(h.event('keydown', {key:'v',ctrlKey:true,altKey:true}), false);
+  // With Shift, only paste-without-formatting is a clipboard shortcut.
+  assert.equal(h.event('keydown', {key:'V',ctrlKey:true,shiftKey:true}), true);
+  assert.equal(h.event('keydown', {key:'C',ctrlKey:true,shiftKey:true}), false);
   // Selection CSS waits until the page is seen blocking selection.
   assert.equal(h.document.adoptedStyleSheets.length, 0);
   h.blockSelection();
@@ -89,6 +92,10 @@ test('site opt-out restores behavior and preserves other stylesheets', async () 
   assert.deepEqual(plain(h.sent.at(-1)), {type:'site-state', enabled:false});
   h.update({sites:{newValue:{'other.com':false}}},'local');
   assert.equal(h.event('copy'),true);
+  // Sync and update bookkeeping in the same storage doesn't touch pages.
+  const sent = h.sent.length;
+  h.update({syncInfo:{newValue:{at:1}},updateInfo:{newValue:{}}},'local');
+  assert.equal(h.sent.length, sent);
 });
 test('domain rules cover subdomains; specific rules and per-feature overrides win', async () => {
   const h = await harness({sites:{'example.com':false}}, 'docs.example.com');
@@ -120,6 +127,10 @@ test('reports what was shielded on the page', async () => {
 test('plain-text cleanup removes invisible characters and stray whitespace', async () => {
   const h = await harness();
   assert.equal(h.context.__copycatTest.clean('  Zero\u200Bwidth\u00A0soft\u00ADhyphen  \n\n\n\nnext line   '), 'Zerowidth softhyphen\n\nnext line');
+  // Joiners are padding in English but spelling in emoji, Persian and Hindi.
+  const clean = h.context.__copycatTest.clean;
+  assert.equal(clean('pa\u200Dss\u200Cword \u200D1\u200C2'), 'password 12');
+  for (const text of ['👨\u200D👩\u200D👧', '🏳️\u200D🌈', 'می\u200Cخواهم', 'क्\u200Dष']) assert.equal(clean(text), text);
 });
 test('settings normalize junk input and estimate typing time', () => {
   const context = {};

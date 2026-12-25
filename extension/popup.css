@@ -69,3 +69,4 @@ footer{display:flex;align-items:center;padding:12px 24px;border-top:1px solid va
 #snippets button{width:auto;border:0;padding:3px 4px 3px 10px;font-size:11px;font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px 0 0 999px}
 #snippets button.remove{padding:3px 8px 3px 4px;color:var(--muted);border-radius:0 999px 999px 0}
 #snippets li.none{font-size:11px;color:var(--muted);border:0;background:none;border-radius:0}
+.segmented input:disabled,.segmented input:disabled+span{cursor:not-allowed}.segmented input:disabled+span{opacity:.5}

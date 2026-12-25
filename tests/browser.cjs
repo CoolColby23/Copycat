@@ -33,7 +33,7 @@ const fs = require('node:fs');
     await page.locator('textarea').focus();
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v');
     assert.equal(await page.locator('textarea').inputValue(),'The curious cat copies a little freedom.');
-    const events = async () => page.locator('textarea').evaluate(el => ['copy','cut','paste','contextmenu','selectstart'].map(type=>el.dispatchEvent(new Event(type,{bubbles:true,cancelable:true}))));
+    const events = async () => page.locator('textarea').evaluate(el => { el.value ||= 'text'; el.select(); return ['copy','cut','paste','contextmenu','selectstart'].map(type=>el.dispatchEvent(new Event(type,{bubbles:true,cancelable:true}))); });
     // Right-click is off by default, so the page's own contextmenu blocker still runs.
     assert.deepEqual(await events(), [true,true,true,false,true]);
     await page.evaluate(() => window.updateCopycat({menu:{newValue:true}},'local'));

@@ -77,6 +77,25 @@ break and ![a cat](http://md.test/cat.png) and <https://x.test/>
       return CopycatMarkdown.fromSelection();
     });
     assert.match(across, /^\*\*small\*\* and \[local\]/);
-    console.log('Markdown passed: headings, emphasis, links, images, nested and task lists, quotes, fenced code with language, tables, rules, escaping, and selections.');
+    // Part of a list, part of a table, code inside a list, linked cards.
+    const md = (body, select) => page.evaluate(([body, select]) => {
+      document.body.innerHTML = body;
+      if (!select) return CopycatMarkdown.fromNode(document.body);
+      const [a, b] = select.map(q => document.querySelector(q));
+      const range = document.createRange(); range.setStart(a.firstChild, 0); range.setEnd(b.firstChild, b.firstChild.length);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      return CopycatMarkdown.fromSelection();
+    }, [body, select]);
+    assert.equal(await md('<ul><li>one</li><li id="a">two</li><li id="b">three</li></ul>', ['#a', '#b']), '- two\n- three');
+    assert.equal(await md('<ol start="4"><li>one</li><li id="a">two</li><li id="b">three</li></ol>', ['#a', '#b']), '5. two\n6. three');
+    assert.equal(await md('<table><tbody><tr><td>x</td></tr><tr><td id="a">1</td><td>2</td></tr><tr><td>3</td><td id="b">4</td></tr></tbody></table>', ['#a', '#b']), '| 1 | 2 |\n| --- | --- |\n| 3 | 4 |');
+    assert.equal(await md('<table><tbody><tr><td id="a">1</td><td id="b">2</td></tr></tbody></table>', ['#a', '#b']), '| 1 | 2 |\n| --- | --- |');
+    assert.equal(await md('<ol><li>Run<pre><code class="language-py">if x:\n    y  = 1\n\n    z</code></pre></li><li>Done</li></ol>'),
+      '1. Run\n   ```py\n   if x:\n       y  = 1\n\n       z\n   ```\n2. Done');
+    assert.equal(await md('<blockquote>See<pre>a\n\n  b</pre></blockquote>'), '> See\n>\n> ```\n> a\n> \n>   b\n> ```');
+    assert.equal(await md('<a href="https://x.test/p"><h3>Big <b>news</b></h3><p>Today</p></a>'), '[Big **news** Today](https://x.test/p)');
+    assert.equal(await md('<table><tr><td><pre>1\n2</pre></td><td><pre>a\n  b</pre></td></tr></table>'), '```\n1\n2\n```\n\n```\na\n  b\n```');
+    assert.equal(await md('<p>Seen</p><p style="display:none">Unseen</p>'), 'Seen');
+    console.log('Markdown passed: headings, emphasis, links, images, nested and task lists, quotes, fenced code with language, tables, rules, escaping, selections (including part of a list or table), code in lists and quotes, linked cards.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

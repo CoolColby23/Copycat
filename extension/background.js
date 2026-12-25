@@ -8,6 +8,12 @@ let job = null;
 let last = { state: 'idle', sent: 0, total: 0, message: 'Ready to type.' };
 const ports = new Set();
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Browsers unload an idle background after about 30 seconds. Reading a large
+// image or typing a long text can outlast that; any API call resets the clock.
+function keepAlive(work) {
+  const timer = setInterval(() => { chrome.runtime.getPlatformInfo?.()?.catch?.(() => {}); }, 20000);
+  return work.finally(() => clearInterval(timer));
+}
 
 function status() {
   if (!job) return last;
@@ -256,7 +262,7 @@ async function startTyping(message) {
   const { cps, countdown, exact } = settings.typing;
   job = { tabId: tab.id, url: tab.url, state: 'countdown', startsAt: Date.now() + countdown * 1000, sent: 0, total: [...text].length, cps, exact, cancelled: false };
   const current = job;
-  void run(current, text);
+  void keepAlive(run(current, text));
   return { ok: true, ...status() };
 }
 
@@ -287,8 +293,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   // The area the content script asked to read (it can't take screenshots).
   if (message.type === 'ocr-area' && sender.tab?.id !== undefined && sender.frameId === 0) {
-    ocrRect(sender.tab, message).catch(() => {});
-    return;
+    keepAlive(ocrRect(sender.tab, message)).then(() => respond({ ok: true }), () => respond({ ok: false }));
+    return true;
   }
   // Only extension pages can start typing or inspect progress.
   if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return;
@@ -331,7 +337,12 @@ function createMenus() {
     chrome.contextMenus.create({ id: 'toggle-site', title: 'Turn Copycat off on this site', contexts: pages, documentUrlPatterns: ['http://*/*', 'https://*/*'] });
   });
 }
-function menuTitle(tabId) {
+async function menuTitle(tabId) {
+  // The background forgets what tabs reported when it's unloaded, so ask again.
+  if (!siteState.has(tabId)) {
+    const reply = await chrome.tabs.sendMessage(tabId, { type: 'site-state' }, { frameId: 0 }).catch(() => null);
+    if (typeof reply?.enabled === 'boolean') siteState.set(tabId, reply.enabled);
+  }
   const enabled = siteState.get(tabId) !== false;
   chrome.contextMenus?.update('toggle-site', { title: enabled ? 'Turn Copycat off on this site' : 'Turn Copycat on for this site' }, () => void chrome.runtime.lastError);
 }
@@ -342,11 +353,17 @@ chrome.contextMenus?.onClicked.addListener((info, tab) => {
   else if (info.menuItemId === 'copy-element') toFrame(tab, info.frameId ?? 0, { type: 'copy-element' });
   else if (info.menuItemId === 'pick') toFrame(tab, 0, { type: 'start-picker' });
   else if (info.menuItemId === 'copy-markdown') toFrame(tab, info.frameId ?? 0, { type: 'copy-markdown', fallback: info.selectionText });
-  else if (info.menuItemId === 'copy-image-text') ocrImage(tab, info.frameId ?? 0);
+  else if (info.menuItemId === 'copy-image-text') return keepAlive(ocrImage(tab, info.frameId ?? 0));
   else if (info.menuItemId === 'copy-area') toFrame(tab, 0, { type: 'start-area' });
   else if (info.menuItemId === 'toggle-site') toggleSite(tab);
 });
 chrome.tabs.onActivated.addListener(({ tabId }) => menuTitle(tabId));
+// Each window has its own active tab, and the menu title is shared.
+chrome.windows?.onFocusChanged.addListener(async windowId => {
+  if (windowId < 0) return;
+  const [tab] = await chrome.tabs.query({ active: true, windowId });
+  if (tab) menuTitle(tab.id);
+});
 chrome.tabs.onRemoved.addListener(tabId => siteState.delete(tabId));
 chrome.tabs.onActivated.addListener(({ tabId }) => { if (job && job.tabId !== tabId) stop('Switched tabs. Typing stopped.'); });
 chrome.tabs.onUpdated.addListener((tabId, change) => { if (job?.tabId === tabId && (change.status === 'loading' || change.url)) stop('Page changed. Typing stopped.'); });
@@ -368,7 +385,8 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 // Firefox's background page can do both itself.
 let creatingOffscreen = null;
 async function offscreen(message) {
-  if (!(await chrome.offscreen.hasDocument())) {
+  // A page that is still loading exists but can't answer yet.
+  if (creatingOffscreen || !(await chrome.offscreen.hasDocument())) {
     creatingOffscreen ??= chrome.offscreen.createDocument({
       url: 'offscreen.html',
       reasons: ['WORKERS', 'CLIPBOARD'],
@@ -428,7 +446,7 @@ async function crop(screenshot, rect, width) {
   return `data:image/png;base64,${btoa(binary)}`;
 }
 async function ocrRect(tab, { rect, width }) {
-  if (!rect) { tell(tab, 'Scroll the image into view, then try again.'); return; }
+  if (!rect) { tell(tab, 'Scroll the text or image into view, then try again.'); return; }
   let screenshot;
   try {
     screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
@@ -499,6 +517,9 @@ chrome.runtime.onStartup?.addListener(() => { updateStatus().catch(() => {}); })
 const SYNC_KEYS = new Set(['sites', ...CopycatSettings.SYNCED]);
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let pushTimer = null;
+let pulled = null; // What the last pull wrote, to tell its echo from an edit.
+const syncedPart = local => CopycatSettings.fromSync(CopycatSettings.toSync(local));
+const ARRIVING = "Your account's settings are still arriving. They'll be used once they're complete.";
 async function syncLog(info) { await chrome.storage.local.set({ syncInfo: { at: Date.now(), ...info } }); }
 function syncError(error) {
   const text = String(error?.message || error);
@@ -507,19 +528,21 @@ function syncError(error) {
   return `Sync failed: ${text}`;
 }
 async function pushSync() {
-  pushTimer = null;
+  clearTimeout(pushTimer); pushTimer = null;
   const local = await chrome.storage.local.get(null);
   if (local.sync !== true || !chrome.storage.sync) return;
   const items = CopycatSettings.toSync(local);
   try {
     const remote = await chrome.storage.sync.get(null);
-    if (!sameJson(CopycatSettings.fromSync(remote), CopycatSettings.fromSync(items))) {
+    if (CopycatSettings.syncIncomplete(remote) || !sameJson(CopycatSettings.fromSync(remote), CopycatSettings.fromSync(items))) {
       await chrome.storage.sync.set(items);
       // Shards past the new count are ignored by readers, so removing them second is safe.
       const stale = Object.keys(remote).filter(key => /^sites\d+$/.test(key) && !(key in items));
       if (stale.length) await chrome.storage.sync.remove(stale);
     }
     await syncLog({ bytes: CopycatSettings.syncBytes(items) });
+    // Done, unless another edit was made meanwhile.
+    if (sameJson(syncedPart(await chrome.storage.local.get(null)), CopycatSettings.fromSync(items))) await chrome.storage.local.remove('syncPending');
   } catch (error) {
     await syncLog({ error: syncError(error) });
     if (/WRITE_OPERATIONS/i.test(String(error?.message))) schedulePush(60000);
@@ -531,14 +554,19 @@ function schedulePush(delay = 1500) {
 }
 async function pullSync() {
   const local = await chrome.storage.local.get(null);
-  if (local.sync !== true || !chrome.storage.sync || pushTimer) return; // A local edit is about to win.
-  const before = CopycatSettings.fromSync(CopycatSettings.toSync(local));
-  const remote = CopycatSettings.fromSync(await chrome.storage.sync.get(null));
-  if (!remote || sameJson(remote, before)) return;
+  if (local.sync !== true || !chrome.storage.sync || pushTimer || local.syncPending) return; // A local edit is about to win.
+  const before = syncedPart(local);
+  const items = await chrome.storage.sync.get(null);
+  if (CopycatSettings.syncIncomplete(items)) return; // The rest is on its way and brings us back here.
+  const remote = CopycatSettings.fromSync(items);
+  if (!remote) return;
+  if (local.syncJoining) return joinSync(local, remote);
+  if (sameJson(remote, before)) return;
   // The account read takes a moment. If the settings changed meanwhile, that
   // edit is newer than this snapshot: drop the pull and let its push win.
   const now = await chrome.storage.local.get(null);
-  if (pushTimer || now.sync !== true || !sameJson(CopycatSettings.fromSync(CopycatSettings.toSync(now)), before)) return;
+  if (pushTimer || now.sync !== true || now.syncPending || !sameJson(syncedPart(now), before)) return;
+  pulled = remote;
   await chrome.storage.local.set({ version: 2, ...remote });
 }
 // Turning sync on: adopt what's already in the account (from another device),
@@ -546,19 +574,27 @@ async function pullSync() {
 async function startSync() {
   if (!chrome.storage.sync) return syncLog({ error: "This browser doesn't support sync." });
   try {
-    const local = await chrome.storage.local.get(null);
-    const remote = CopycatSettings.fromSync(await chrome.storage.sync.get(null));
-    if (remote) await chrome.storage.local.set({ version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites } });
-    await pushSync();
+    // Until the account has been read, nothing here may be pushed over it.
+    await chrome.storage.local.set({ syncJoining: true });
+    const items = await chrome.storage.sync.get(null);
+    if (CopycatSettings.syncIncomplete(items)) return syncLog({ error: ARRIVING });
+    await joinSync(await chrome.storage.local.get(null), CopycatSettings.fromSync(items));
   } catch (error) { await syncLog({ error: syncError(error) }); }
 }
+async function joinSync(local, remote) {
+  if (local.sync !== true) return;
+  if (remote) await chrome.storage.local.set({ version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites } });
+  await chrome.storage.local.remove('syncJoining');
+  await pushSync();
+}
 async function syncNow() {
-  const local = await chrome.storage.local.get('sync');
+  const local = await chrome.storage.local.get(['sync', 'syncPending', 'syncJoining']);
   if (local.sync !== true) return { enabled: false };
+  if (local.syncJoining) { await startSync(); return syncStatus(); }
   // An edit waiting to be pushed is newer than the account: push it now.
   // Otherwise fetch the account first, and stop if it can't be read, so a
   // stale copy here never overwrites a newer one from another device.
-  const pending = pushTimer !== null;
+  const pending = pushTimer !== null || local.syncPending === true;
   clearTimeout(pushTimer); pushTimer = null;
   if (!pending) {
     try { await pullSync(); }
@@ -580,7 +616,23 @@ chrome.storage.onChanged?.addListener((changes, area) => {
     return;
   }
   if (Object.keys(changes).some(key => SYNC_KEYS.has(key))) {
-    chrome.storage.local.get('sync').then(({ sync }) => { if (sync === true) schedulePush(); });
+    chrome.storage.local.get(null).then(async local => {
+      if (local.sync !== true || local.syncJoining) return;
+      // What a pull just wrote is not an edit. Pushing it back could overwrite
+      // a newer change that arrives in the meantime.
+      if (pulled && sameJson(syncedPart(local), pulled)) return;
+      pulled = null;
+      schedulePush();
+      // Remembered on disk, so an edit made just before the browser closes
+      // still beats the account's older copy next time.
+      if (!local.syncPending) await chrome.storage.local.set({ syncPending: true });
+    }).catch(() => {});
   }
 });
 chrome.runtime.onStartup?.addListener(() => { pullSync().catch(() => {}); });
+// The background was unloaded (or the browser closed) before a push finished.
+chrome.storage.local.get(['sync', 'syncPending', 'syncJoining']).then(({ sync, syncPending, syncJoining }) => {
+  if (sync !== true) return;
+  if (syncJoining) startSync();
+  else if (syncPending && !pushTimer) schedulePush();
+}).catch(() => {});
