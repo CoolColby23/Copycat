@@ -418,9 +418,9 @@ async function readAndCopy(tab, image) {
     const { text } = await recognize(image);
     if (!text) { tell(tab, 'No text found there.'); return; }
     const count = `${[...text].length.toLocaleString('en-US')} characters`;
-    if (await writeClipboard(text)) tell(tab, `Copied ${count} from the image`);
+    if (await writeClipboard(text).catch(() => false)) tell(tab, `Copied ${count} from the image`);
     // Fall back to the page's own copy (needs the content script's clipboard access).
-    else await chrome.tabs.sendMessage(tab.id, { type: 'copy-text', text, suffix: ' from the image' }, { frameId: 0 });
+    else await chrome.tabs.sendMessage(tab.id, { type: 'copy-text', text, suffix: ' from the image' }, { frameId: 0 }).catch(() => tell(tab, "Read the text, but couldn't copy it. Try again.", 4000));
   } catch (error) {
     tell(tab, `Couldn't read the text: ${error.message}`, 4000);
   }
@@ -448,8 +448,12 @@ async function crop(screenshot, rect, width) {
 async function ocrRect(tab, { rect, width }) {
   if (!rect) { tell(tab, 'Scroll the text or image into view, then try again.'); return; }
   let screenshot;
+  // The screenshot shows whichever tab is in front, so it must still be this one.
+  const inFront = async () => (await chrome.tabs.get(tab.id)).active;
   try {
+    if (!(await inFront())) return;
     screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    if (!(await inFront())) return;
   } catch (error) {
     tell(tab, "Copycat couldn't see this page. Start again from the right-click menu or the popup.", 4000);
     return;
@@ -468,14 +472,25 @@ async function ocrImage(tab, frameId) {
 
 // ---- Update checks (opt-in) -------------------------------------------------
 // Off by default. When on, at most once a day Copycat asks GitHub for the
-// newest release's version number: a plain request with no cookies or data
-// about you. Nothing is downloaded or installed automatically.
+// newest release's version number: a plain request with no cookies or
+// settings in it. Nothing is downloaded or installed automatically.
 const UPDATE_SOURCES = [
   // GitHub's public API; the repository is public.
   'https://api.github.com/repos/CoolColby23/Copycat/releases/latest'
 ];
 const DAY = 24 * 60 * 60 * 1000;
-async function updateStatus({ force = false } = {}) {
+// Startup, the popup and settings can ask at the same moment: they share a check.
+let checking = null;
+async function updateStatus(options = {}) {
+  if (checking && options.force && !checking.force) await checking.work.catch(() => {});
+  if (!checking) {
+    const current = { force: Boolean(options.force), work: checkUpdates(options) };
+    checking = current;
+    current.work.catch(() => {}).then(() => { if (checking === current) checking = null; });
+  }
+  return checking.work;
+}
+async function checkUpdates({ force = false } = {}) {
   const current = chrome.runtime.getManifest().version;
   const stored = await chrome.storage.local.get(null);
   const settings = normalize(stored);
@@ -536,10 +551,11 @@ async function pushSync() {
     const remote = await chrome.storage.sync.get(null);
     if (CopycatSettings.syncIncomplete(remote) || !sameJson(CopycatSettings.fromSync(remote), CopycatSettings.fromSync(items))) {
       await chrome.storage.sync.set(items);
-      // Shards past the new count are ignored by readers, so removing them second is safe.
-      const stale = Object.keys(remote).filter(key => /^sites\d+$/.test(key) && !(key in items));
-      if (stale.length) await chrome.storage.sync.remove(stale);
     }
+    // Shards past the new count are ignored by readers, so removing them second
+    // is safe. Checked every time, in case an earlier removal failed.
+    const stale = Object.keys(remote).filter(key => /^sites\d+$/.test(key) && !(key in items));
+    if (stale.length) await chrome.storage.sync.remove(stale);
     await syncLog({ bytes: CopycatSettings.syncBytes(items) });
     // Done, unless another edit was made meanwhile.
     if (sameJson(syncedPart(await chrome.storage.local.get(null)), CopycatSettings.fromSync(items))) await chrome.storage.local.remove('syncPending');

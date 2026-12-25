@@ -374,3 +374,21 @@ test('an account change during a push does not replace the edit being pushed', a
   assert.deepEqual(stored.sites, {'mine.com': false});
   assert.deepEqual(cloud.data.sites0, {'mine.com': false});
 });
+test('update checks asked for at the same moment share one request', async () => {
+  const {chrome, calls, stored} = load({version: 2, updates: true});
+  let requests = 0;
+  calls.fetch = async () => { requests++; await settle(20); return {ok: true, status: 200, json: async () => ({tag_name: 'v9.0.0'})}; };
+  const ask = () => new Promise(r => chrome.runtime.onMessage.listeners[0]({type: 'update-status'}, {id: 'ext', url: 'chrome-extension://ext/popup.html'}, r));
+  const [a, b] = await Promise.all([ask(), ask(), chrome.runtime.onStartup.fire()]);
+  assert.equal(requests, 1);
+  assert.equal(a.latest, '9.0.0');
+  assert.equal(b.available, true);
+  assert.equal(stored.updateInfo.latest, '9.0.0');
+});
+test('leftover rule shards are removed even when the settings already match', async () => {
+  const cloud = account();
+  Object.assign(cloud.data, copy(model().toSync({version: 2, sites: {'a.com': false}})), {sites1: {'old.com': true}});
+  const {chrome} = load({version: 2, sync: true, sites: {'a.com': false}}, {sync: cloud});
+  await syncNow(chrome);
+  assert.equal('sites1' in cloud.data, false);
+});

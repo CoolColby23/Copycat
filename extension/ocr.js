@@ -12,6 +12,7 @@
   const MAX_SIDE = 4000; // Keep upscaled images within a sane memory budget.
   let worker = null;
   let idle = 0;
+  let reading = 0; // Reads in flight share the worker; it is freed after the last one.
 
   async function engine() {
     clearTimeout(idle);
@@ -58,11 +59,15 @@
   async function prepare(source, scale = 1) {
     const bitmap = await createImageBitmap(source);
     const { width: w, height: h } = bitmap;
-    const probe = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
-    probe.drawImage(bitmap, 0, 0);
-    const { data } = probe.getImageData(0, 0, w, h);
+    // Colours are judged on a copy of modest size: a large photo's pixels
+    // would take hundreds of megabytes.
+    const shrink = Math.min(1, 1000 / Math.max(w, h));
+    const pw = Math.max(1, Math.round(w * shrink)), ph = Math.max(1, Math.round(h * shrink));
+    const probe = new OffscreenCanvas(pw, ph).getContext('2d', { willReadFrequently: true });
+    probe.drawImage(bitmap, 0, 0, pw, ph);
+    const { data } = probe.getImageData(0, 0, pw, ph);
     let clear = 0, opaque = 0, light = 0;
-    const step = Math.max(1, Math.floor(w * h / 40000)) * 4;
+    const step = Math.max(1, Math.floor(pw * ph / 40000)) * 4;
     for (let i = 0; i < data.length; i += step) {
       if (data[i + 3] < 128) { clear++; continue; }
       opaque++;
@@ -74,9 +79,9 @@
       // Average colour of the outermost pixels.
       const edge = [0, 0, 0];
       let count = 0;
-      const add = (x, y) => { const i = (y * w + x) * 4; edge[0] += data[i]; edge[1] += data[i + 1]; edge[2] += data[i + 2]; count++; };
-      for (let x = 0; x < w; x += Math.max(1, w >> 7)) { add(x, 0); add(x, h - 1); }
-      for (let y = 0; y < h; y += Math.max(1, h >> 7)) { add(0, y); add(w - 1, y); }
+      const add = (x, y) => { const i = (y * pw + x) * 4; edge[0] += data[i]; edge[1] += data[i + 1]; edge[2] += data[i + 2]; count++; };
+      for (let x = 0; x < pw; x += Math.max(1, pw >> 7)) { add(x, 0); add(x, ph - 1); }
+      for (let y = 0; y < ph; y += Math.max(1, ph >> 7)) { add(0, y); add(pw - 1, y); }
       backdrop = edge.map(sum => Math.round(sum / count));
     }
     scale = Math.max(0.1, Math.min(scale, MAX_SIDE / Math.max(w, h)));
@@ -132,6 +137,7 @@
 
   // image: a data URL, Blob or ImageBitmap-compatible source.
   async function recognize(image) {
+    reading++;
     try {
       const source = typeof image === 'string' ? await (await fetch(image)).blob() : image;
       const engineWorker = await engine();
@@ -147,7 +153,7 @@
       }
       return { text: best.text, confidence: best.confidence };
     } finally {
-      release();
+      if (--reading === 0) release();
     }
   }
 

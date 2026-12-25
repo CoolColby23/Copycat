@@ -205,9 +205,16 @@
     if (!element?.isContentEditable || element.closest?.(ADAPTED)) return false;
     const text = data.getData('text/plain');
     if (!text) return false;
+    // An editor that handles the text itself cancels the insertion, which then
+    // reports failure. Only when nothing even tried is the normal paste kept.
+    let offered = false;
+    const notice = () => { offered = true; };
+    window.addEventListener('beforeinput', notice, { capture: true, once: true });
+    const inserted = document.execCommand('insertText', false, text);
+    window.removeEventListener('beforeinput', notice, { capture: true });
+    if (!inserted && !offered) return false;
     event.preventDefault();
     event.stopImmediatePropagation();
-    document.execCommand('insertText', false, text);
     stats.plain++;
     return true;
   }
@@ -216,7 +223,7 @@
   // Some sites style ::selection with a transparent background, so selecting
   // works but shows nothing. Browsers report the same computed value with or
   // without such a rule, so look for the rule itself (readable sheets only).
-  const CLEAR = /^(transparent|none|initial|rgba?\([^)]*[,/]\s*0(\.0+)?%?\)|hsla?\([^)]*[,/]\s*0(\.0+)?%?\)|#(0000|[0-9a-f]{6}00))$/i;
+  const CLEAR = /^(transparent|none|initial|(rgb|hsl)a?\(([^,)]+,){3}\s*0*(\.0+)?%?\s*\)|(rgb|hsl)a?\([^,/)]+\/\s*0*(\.0+)?%?\s*\)|#([0-9a-f]{3}0|[0-9a-f]{6}00))$/i;
   const REVEAL = '@layer copycat { ::selection { background-color: Highlight !important; color: HighlightText !important; } }';
   let revealSheet;
   let selectionHidden = false;
@@ -239,13 +246,14 @@
     }
     return count;
   }
-  let lastSheetCount = -1;
+  let lastRuleCount = -1;
   function noticeHiddenSelection() {
     if (selectionHidden || !active('select')) return;
-    // Rescan only when the page's style sheets change.
-    const count = document.styleSheets.length + adopted().length;
-    if (count === lastSheetCount) return;
-    lastSheetCount = count;
+    // Rescan only when the page's style rules change.
+    let count = 0;
+    for (const item of [...document.styleSheets, ...adopted()]) { count++; try { count += item.cssRules.length; } catch { /* cross-origin sheet */ } }
+    if (count === lastRuleCount) return;
+    lastRuleCount = count;
     if (!hiddenSelectionRules()) return;
     selectionHidden = true;
     stats.reveal++;

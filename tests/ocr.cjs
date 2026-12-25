@@ -27,7 +27,9 @@ async function run(name, launch) {
       const result = await page.evaluate(async ({ c, draw }) => CopycatOCR.recognize((0, eval)(`(${draw})`)(c)), { c, draw: cases.draw.toString() });
       const share = cases.score(c, result.text);
       if (share < (c.min ?? 1)) failures.push(`${c.name}: ${Math.round(share * 100)}% of words, read ${JSON.stringify(result.text)}`);
-      if (c.columns && !/starts\s*\n/.test(result.text)) failures.push(`${c.name}: columns were interleaved: ${JSON.stringify(result.text)}`);
+      // The whole left column, then the whole right one.
+      const flat = text => text.replace(/\W+/g, ' ').trim().toLowerCase();
+      if (c.columns && flat(result.text) !== flat(c.columns.flat().join(' '))) failures.push(`${c.name}: columns were interleaved: ${JSON.stringify(result.text)}`);
     }
     assert.deepEqual(failures, [], `${name} misread some images`);
     assert.deepEqual(outside, [], 'no requests outside the extension');

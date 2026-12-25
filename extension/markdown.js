@@ -34,6 +34,8 @@
     const raw = node.getAttribute(attribute) || '';
     try { return new URL(raw, node.baseURI || document.baseURI).href; } catch { return raw; }
   };
+  // Parentheses would end the link early; a backslash keeps the address as it is.
+  const target = url => url.replace(/ /g, '%20').replace(/[()]/g, '\\$&');
   const wrap = (marker, inner) => {
     const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
     return match[2] ? `${match[1]}${marker}${match[2]}${marker}${match[3]}` : inner;
@@ -116,12 +118,12 @@
         if (!href || href.startsWith('javascript:')) return text;
         const url = absolute(node, 'href');
         if (!text) return '';
-        return text === url || text === escape(url) ? `<${url}>` : `[${text}](${url.replace(/\)/g, '%29').replace(/ /g, '%20')})`;
+        return text === url || text === escape(url) ? `<${url}>` : `[${text}](${target(url)})`;
       }
       case 'IMG': {
         const src = node.getAttribute('src');
         if (!src || src.startsWith('data:')) return node.getAttribute('alt') || '';
-        return `![${escape(node.getAttribute('alt') || '')}](${absolute(node, 'src')})`;
+        return `![${escape(node.getAttribute('alt') || '')}](${target(absolute(node, 'src'))})`;
       }
       case 'UL': case 'OL': return list(node, state);
       case 'LI': return block(node, state); // A lone <li> from a partial selection.

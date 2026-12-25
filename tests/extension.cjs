@@ -152,7 +152,7 @@ const PORT = 8775;
     assert.deepEqual((await worker.evaluate(() => chrome.storage.sync.get('sites0'))).sites0, { 'school.edu': false });
     await options.locator('#sync-line').filter({ hasText: 'Last synced' }).waitFor();
     await worker.evaluate(() => chrome.storage.sync.set({ prefs: { theme: 'light', paste: false }, shards: 1, sites0: { 'work.com': true } }));
-    await waitFor(async () => { const l = await chrome.storage.local.get(null); return l.theme === 'light' && l.paste === false && l.sites['work.com'] === true && !l.sites['school.edu']; }, 'remote change applied locally');
+    await waitFor(async () => { const l = await chrome.storage.local.get(null); return l.theme === 'light' && l.paste === false && l.sites['work.com'] === true && !('school.edu' in l.sites); }, 'remote change applied locally');
     await options.locator('#sync').uncheck();
     await waitFor(async () => !(await chrome.storage.local.get('sync')).sync, 'sync turned off');
     assert.deepEqual(optionErrors, []);

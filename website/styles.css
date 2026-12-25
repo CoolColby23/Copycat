@@ -255,7 +255,7 @@ kbd {
   .shot { max-width: 300px; margin-inline: auto; }
 }
 
-.install-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--cc-space-8); }
+.install-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--cc-space-8); }
 .install h3 { font-size: var(--cc-text-lg); margin: 0 0 var(--cc-space-3); }
 .install .soft { color: var(--cc-text-muted); font-weight: var(--cc-weight-medium); font-size: var(--cc-text-sm); }
 .install ul.steps { list-style: disc; }

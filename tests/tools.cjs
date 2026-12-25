@@ -9,7 +9,7 @@ const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const chromeMock = `window.__sent=[];window.chrome={runtime:{sendMessage:async m=>{window.__sent.push(m);},onMessage:{addListener(fn){window.__onMessage=fn;}}},
   storage:{local:{get:async()=>(window.__initial||{})},onChanged:{addListener(fn){window.updateCopycat=fn;}}}};`;
 const send = (page, message) => page.evaluate(message => new Promise(resolve => window.__onMessage(message, {}, resolve)), message);
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP4z8DwHwyBNAMDAE2+B/kslmXkAAAAAElFTkSuQmCC', 'base64');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGP4z8DAAMIM/4EAAB/uBfsL2WiLAAAAAElFTkSuQmCC', 'base64');
 (async () => {
   const other = await serve(OTHER, {});
   const server = await serve(PORT, {
@@ -31,8 +31,9 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR
       original(req, res);
     });
   }
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  let browser;
   try {
+    browser = await chromium.launch({ channel: 'chrome', headless: true });
     const context = await browser.newContext();
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://localhost:${PORT}` });
     const page = await context.newPage();
@@ -128,7 +129,25 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR
     assert.equal(remote.image, undefined);
     assert.equal(remote.rect.width, 40);
 
+    // 6. Which ::selection colours count as invisible: only see-through ones.
+    const hiddenWith = async css => page.evaluate(css => {
+      const style = document.createElement('style'); style.textContent = `#rich::selection{${css}}`; document.head.append(style);
+      const count = window.__copycatTest.hiddenSelectionRules(); style.remove(); return count - window.__copycatTest.hiddenSelectionRules();
+    }, css);
+    for (const css of ['background:transparent', 'background:rgba(255,255,0,0)', 'background:rgb(0 0 0 / 0%)', 'color:#0000']) assert.equal(await hiddenWith(css), 1, css);
+    for (const css of ['background:yellow', 'background:rgb(255,255,0)', 'color:rgb(0,0,0)', 'background:rgba(0,0,0,.5)', 'background:#100']) assert.equal(await hiddenWith(css), 0, css);
+    // A rule added later to a style sheet that was already there is noticed.
+    const late = await context.newPage();
+    await late.addInitScript({ content: chromeMock + pageScripts({ bridgeFirst: false }) });
+    await late.goto(`http://localhost:${PORT}/plain-page`);
+    await late.evaluate(() => document.head.append(document.createElement('style')));
+    await late.locator('#normal').click({ clickCount: 3 });
+    assert.equal(await late.evaluate(() => window.__copycatTest.revealActive()), false);
+    await late.evaluate(() => { getSelection().removeAllRanges(); document.styleSheets[0].insertRule('::selection{background:transparent}'); });
+    await late.locator('#normal').click({ clickCount: 3 });
+    await late.waitForFunction(() => window.__copycatTest.revealActive());
+
     assert.deepEqual(errors, []);
     console.log('Tools passed: plain-text paste (rich only, undoable, off by default), invisible-selection reveal (only where hidden), Copy as Markdown (menu and picker), area selector, image pixels vs. cross-origin fallback.');
-  } finally { await browser.close(); server.close(); other.close(); }
+  } finally { await browser?.close(); server.close(); other.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
