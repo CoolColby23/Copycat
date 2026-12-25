@@ -19,6 +19,8 @@ on:
       - CHANGELOG.md
       - scripts/build-release.cjs
       - scripts/firefox-manifest.cjs
+      - scripts/amo-metadata.json
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -90,7 +92,12 @@ jobs:
             exit 0
           fi
           mkdir -p dist/signed
+          # Wait up to an hour: a version can be submitted to Mozilla only once, so
+          # if this gives up early, re-running fails and the signed .xpi has to be
+          # downloaded from addons.mozilla.org by hand.
           npx --yes web-ext@8 sign --channel unlisted \
+            --approval-timeout 3600000 \
+            --amo-metadata scripts/amo-metadata.json \
             --source-dir "${{ steps.build.outputs.firefox_dir }}" \
             --artifacts-dir dist/signed \
             --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"

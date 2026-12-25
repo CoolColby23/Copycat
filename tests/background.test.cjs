@@ -443,3 +443,10 @@ test('a slow reply from a tab you left does not change the menu title', async ()
   await settle(80);
   assert.deepEqual(calls.updates.at(-1), ['toggle-site', 'Turn Copycat off on this site']);
 });
+test('the notes for Mozilla reviewers name the bundled library versions', () => {
+  const notes = JSON.parse(fs.readFileSync('scripts/amo-metadata.json', 'utf8')).version.approval_notes;
+  for (const line of fs.readFileSync('extension/vendor/tesseract/VERSIONS.txt', 'utf8').trim().split('\n')) {
+    const at = line.lastIndexOf('@');
+    assert.ok(notes.includes(`${line.slice(0, at)} ${line.slice(at + 1)}`), line);
+  }
+});

@@ -1,0 +1,5 @@
+{
+  "version": {
+    "approval_notes": "Source: https://github.com/CoolColby23/Copycat. The extension's own code is unminified and unbuilt; only the manifest is generated, by scripts/firefox-manifest.cjs.\n\nThe only minified or compiled files are in vendor/tesseract/. They are unmodified copies from these npm packages, made by scripts/vendor-ocr.cjs (npm install, then npm run vendor:ocr):\n- tesseract.min.js and worker.min.js: tesseract.js 7.0.0, dist/ (https://github.com/naptha/tesseract.js/tree/v7.0.0)\n- core/tesseract-core-simd-lstm.wasm.js: tesseract.js-core 6.1.2 (https://github.com/naptha/tesseract.js-core/tree/v6.1.2)\n- lang/eng.traineddata.gz: @tesseract.js-data/eng 1.0.0, 4.0.0_best_int/ (https://registry.npmjs.org/@tesseract.js-data/eng/1.0.0)\n\nThey read text in images on the user's device. Nothing is downloaded or uploaded. To try it: open any page with text, press Alt+Shift+O and drag over the text; it is copied to the clipboard."
+  }
+}
