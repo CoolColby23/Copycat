@@ -1,7 +1,7 @@
 'use strict';
 const { normalize, setRule, speedLabel, applyTheme, SPEEDS, FEATURES, DEFAULTS } = CopycatSettings;
 const $ = id => document.getElementById(id);
-const NAMES = { enabled: 'on', copy: 'copy', select: 'select', menu: 'right-click', paste: 'paste', autofill: 'autofill' };
+const NAMES = { enabled: 'on', copy: 'copy', select: 'select', menu: 'right-click', paste: 'paste', plain: 'plain paste', autofill: 'autofill' };
 let settings = normalize();
 let savedTimer;
 for (const cps of SPEEDS) $('cps').append(new Option(speedLabel(cps), cps));
@@ -15,9 +15,15 @@ function render() {
   $('exact').checked = settings.typing.exact;
   $('snippets').checked = settings.snippets;
   $('theme').value = settings.theme;
+  $('updates').checked = settings.updates;
   const list = $('rules');
   list.replaceChildren();
-  const hosts = Object.keys(settings.sites).sort((a, b) => a.split('.').reverse().join('.').localeCompare(b.split('.').reverse().join('.')));
+  const all = Object.keys(settings.sites).sort((a, b) => a.split('.').reverse().join('.').localeCompare(b.split('.').reverse().join('.')));
+  const filter = $('rule-filter').value.trim().toLowerCase();
+  const hosts = filter ? all.filter(host => host.includes(filter)) : all;
+  $('rules-head').hidden = all.length < 2 && !filter; // Never hide a filter that is in use.
+  $('rule-count').textContent = filter ? `${hosts.length} of ${all.length} rules` : `${all.length} rules`;
+  $('no-matches').hidden = !(filter && all.length && !hosts.length);
   for (const host of hosts) {
     const rule = settings.sites[host];
     const item = document.createElement('li');
@@ -37,7 +43,7 @@ function render() {
     item.append(remove);
     list.append(item);
   }
-  $('no-rules').hidden = hosts.length > 0;
+  $('no-rules').hidden = all.length > 0;
 }
 async function save(changes) {
   await chrome.storage.local.set({ version: 2, ...changes });
@@ -56,13 +62,70 @@ $('snippets').addEventListener('change', async () => {
   save({ snippets: $('snippets').checked });
 });
 $('theme').addEventListener('change', () => save({ theme: $('theme').value }));
-$('shortcuts').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
+function showUpdate(info) {
+  if (!info) return;
+  const when = info.checkedAt ? new Date(info.checkedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  let line = info.error ? `${info.error} ` : '';
+  if (info.available) line += `Version ${info.latest} is available (you have ${info.current}).`;
+  else if (info.latest) line += `You have the newest version (${info.current}).`;
+  else if (!info.error) line += 'Never checked.';
+  if (when) line += ` Last checked ${when}.`;
+  $('update-line').textContent = line.trim();
+  $('update-link').hidden = !(info.available && info.url);
+  if (info.url) $('update-link').href = info.url;
+}
+$('updates').addEventListener('change', async () => {
+  await save({ updates: $('updates').checked });
+  if ($('updates').checked) showUpdate(await chrome.runtime.sendMessage({ type: 'update-status' }));
+});
+$('check-now').addEventListener('click', async () => {
+  $('check-now').disabled = true;
+  $('update-line').textContent = 'Checking…';
+  try { showUpdate(await chrome.runtime.sendMessage({ type: 'update-status', force: true })); }
+  catch (error) { $('update-line').textContent = `Couldn't check: ${error.message}`; }
+  $('check-now').disabled = false;
+});
+function showSync(info) {
+  if (!info) return;
+  $('sync').checked = Boolean(info.enabled);
+  $('sync-now').disabled = !info.enabled;
+  if (info.available === false) { $('sync').disabled = true; $('sync-line').textContent = "This browser doesn't support sync."; return; }
+  if (!info.enabled) { $('sync-line').textContent = 'Off on this device.'; return; }
+  const when = info.at ? new Date(info.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  if (info.error) $('sync-line').textContent = `${info.error}${when ? ` (${when})` : ''}`;
+  else if (info.at) $('sync-line').textContent = `On. Last synced ${when}${info.bytes ? `, ${(info.bytes / 1024).toFixed(1)} KB of 100 KB used` : ''}.`;
+  else $('sync-line').textContent = 'On. Syncing…';
+}
+const refreshSync = () => chrome.runtime.sendMessage?.({ type: 'sync-status' })?.then(showSync, () => {});
+$('sync').addEventListener('change', async () => {
+  if ($('sync').checked) await chrome.storage.local.set({ sync: true });
+  else await chrome.storage.local.remove(['sync', 'syncInfo', 'syncPending', 'syncJoining', 'syncBase']);
+  refreshSync();
+});
+$('sync-now').addEventListener('click', async () => {
+  $('sync-now').disabled = true;
+  $('sync-line').textContent = 'Syncing…';
+  try { showSync(await chrome.runtime.sendMessage({ type: 'sync-now' })); }
+  catch (error) { $('sync-line').textContent = `Sync failed: ${error.message}`; }
+  $('sync-now').disabled = !$('sync').checked;
+});
+refreshSync();
+$('update-link').addEventListener('click', event => { event.preventDefault(); chrome.tabs.create({ url: $('update-link').href }); });
+chrome.runtime.sendMessage?.({ type: 'update-status' })?.then(showUpdate, () => {});
+CopycatSettings.applyBrowser();
+$('shortcuts').addEventListener('click', async () => {
+  const help = await CopycatSettings.openShortcuts();
+  $('shortcuts-help').textContent = help;
+  $('shortcuts-help').hidden = !help;
+});
+$('rule-filter').addEventListener('input', render);
 function parseHost(raw) {
-  let value = raw.trim().toLowerCase();
+  let value = raw.trim().toLowerCase().replace(/^([a-z]+:\/\/)?\*\./, '$1');
   if (!value) return null;
-  try { if (value.includes('/')) value = new URL(value.includes('://') ? value : `https://${value}`).hostname; } catch { return null; }
-  value = value.replace(/^\*\./, '').replace(/\.$/, '');
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(value) || /^\[[0-9a-f:]+\]$/.test(value) ? value : null;
+  // The URL parser also handles ports and turns bücher.de into its xn-- form.
+  try { value = new URL(value.includes('://') ? value : `https://${value}`).hostname; } catch { return null; }
+  value = value.replace(/\.$/, '');
+  return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(value) || /^\[[0-9a-f:]+\]$/.test(value) ? value : null;
 }
 $('add-rule').addEventListener('submit', event => {
   event.preventDefault();
@@ -95,10 +158,12 @@ $('import').addEventListener('change', async () => {
 $('reset').addEventListener('click', async () => {
   if (!confirm('Reset all Copycat settings and site rules?')) return;
   await chrome.storage.local.clear();
+  await chrome.storage.session?.remove('snippets');
   await save(normalize(DEFAULTS));
 });
 chrome.storage.onChanged?.addListener((changes, area) => {
   if (area !== 'local') return;
+  if ('sync' in changes || 'syncInfo' in changes) refreshSync();
   const next = { ...settings };
   for (const [key, change] of Object.entries(changes)) next[key] = change.newValue;
   settings = normalize(next);

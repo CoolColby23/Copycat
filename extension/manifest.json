@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Copycat \u2014 Copy & paste freely",
-  "version": "2.0.0",
+  "version": "3.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+Fg9EHmaTfS+cHvRuWpxrcbEf5Y7X/mQU0L8/JxtAYPXi0fP4jzWXI/wRQfq//Q1BeI5z/jQLiq4G/XRJiiYDwFBT7p4fIGs3yaQSYEbO5KTLNsh/0r3fTCF6h1ISpXy/Pp/+ptY+nl1yvfhO46rJpHfF5+YLq4KUP//yBXnrSNQ1QQ1SxCw1KPdBQ89Ef93AZMx3jAltgpMksfVZKR4ih+j0hBp18pdtgrUhAOuTMNDjd9bfa4/oSc6jdPFrtqltSfYNqUOE5aADF9+WfyzSin6JVdYA5noIhy9sBNQ2cgG2+ktNcMChQzJrLyo/jjEoUuIkfuVf1ggXFJ5ZuKrkQIDAQAB",
   "minimum_chrome_version": "125",
   "description": "Restore selection, copy, paste and right-click on restrictive sites. Per-site rules, editor support, typing mode. Local only.",
   "permissions": [
@@ -9,8 +10,12 @@
     "activeTab",
     "debugger",
     "contextMenus",
-    "clipboardWrite"
+    "clipboardWrite",
+    "offscreen"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Copycat",
@@ -42,6 +47,7 @@
       ],
       "js": [
         "settings.js",
+        "markdown.js",
         "content.js"
       ],
       "run_at": "document_start",
@@ -72,6 +78,20 @@
         "mac": "Alt+Shift+K"
       },
       "description": "Turn Copycat on or off for the current site"
+    },
+    "pick-text": {
+      "suggested_key": {
+        "default": "Alt+Shift+C",
+        "mac": "Alt+Shift+C"
+      },
+      "description": "Pick text to copy on the current page"
+    },
+    "copy-area": {
+      "suggested_key": {
+        "default": "Alt+Shift+O",
+        "mac": "Alt+Shift+O"
+      },
+      "description": "Copy text from an area of the page (reads text in images)"
     },
     "_execute_action": {
       "description": "Open Copycat"

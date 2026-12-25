@@ -1,0 +1,103 @@
+// Copy as Markdown: the converter against real DOM in Chrome.
+const { chromium } = require('@playwright/test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const html = `<article id="doc">
+  <h1>Release <em>notes</em></h1>
+  <p>Copycat is <strong>small</strong> and <a href="/about">local</a>. Use <code>npm test</code>, see https://x.test.
+  Stars like * and _under_ stay literal.</p>
+  <h3>Steps</h3>
+  <ol start="3"><li>Install</li><li>Pin it<ul><li>Puzzle menu</li><li>Click <b>pin</b></li></ul></li></ol>
+  <ul><li><input type="checkbox" checked> done</li><li><input type="checkbox"> todo</li></ul>
+  <blockquote><p>Quoted line one.</p><p>Line two</p></blockquote>
+  <pre><code class="language-js">if (a) {
+  return \`b\`;
+}</code></pre>
+  <p>Line<br>break and <img src="/cat.png" alt="a cat"> and <a href="https://x.test/">https://x.test/</a></p>
+  <table><thead><tr><th>Key</th><th>Does</th></tr></thead><tbody><tr><td>Alt+Shift+K</td><td>toggle | site</td></tr><tr><td>Esc</td><td>stop</td></tr></tbody></table>
+  <hr><p># not a heading</p><script>bad()</script><p hidden>secret</p>
+</article><pre id="code" class="language-py">def f():\n    return 1</pre>`;
+const expected = `# Release *notes*
+
+Copycat is **small** and [local](http://md.test/about). Use \`npm test\`, see https://x.test. Stars like \\* and \\_under\\_ stay literal.
+
+### Steps
+
+3. Install
+4. Pin it
+   - Puzzle menu
+   - Click **pin**
+
+- [x] done
+- [ ] todo
+
+> Quoted line one.
+>
+> Line two
+
+\`\`\`js
+if (a) {
+  return \`b\`;
+}
+\`\`\`
+
+Line  
+break and ![a cat](http://md.test/cat.png) and <https://x.test/>
+
+| Key | Does |
+| --- | --- |
+| Alt+Shift+K | toggle \\| site |
+| Esc | stop |
+
+---
+
+\\# not a heading`;
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.route('http://md.test/', r => r.fulfill({ contentType: 'text/html', body: `<!doctype html><body>${html}</body>` }));
+    await page.goto('http://md.test/');
+    await page.addScriptTag({ content: fs.readFileSync('extension/markdown.js', 'utf8') });
+    const whole = await page.evaluate(() => CopycatMarkdown.fromNode(document.getElementById('doc')));
+    assert.equal(whole, expected);
+    // A selection inside a code block keeps the fence.
+    const inPre = await page.evaluate(() => {
+      const pre = document.getElementById('code');
+      const range = document.createRange(); range.setStart(pre.firstChild, 0); range.setEnd(pre.firstChild, 12);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      return CopycatMarkdown.fromSelection();
+    });
+    assert.equal(inPre, '```py\ndef f():\n   \n```');
+    // A selection across two paragraphs.
+    const across = await page.evaluate(() => {
+      const ps = document.querySelectorAll('#doc p');
+      const range = document.createRange(); range.setStart(ps[0].firstChild, 10); range.setEnd(ps[2].lastChild, 0);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      return CopycatMarkdown.fromSelection();
+    });
+    assert.match(across, /^\*\*small\*\* and \[local\]/);
+    // Part of a list, part of a table, code inside a list, linked cards.
+    const md = (body, select) => page.evaluate(([body, select]) => {
+      document.body.innerHTML = body;
+      if (!select) return CopycatMarkdown.fromNode(document.body);
+      const [a, b] = select.map(q => document.querySelector(q));
+      const range = document.createRange(); range.setStart(a.firstChild, 0); range.setEnd(b.firstChild, b.firstChild.length);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+      return CopycatMarkdown.fromSelection();
+    }, [body, select]);
+    assert.equal(await md('<ul><li>one</li><li id="a">two</li><li id="b">three</li></ul>', ['#a', '#b']), '- two\n- three');
+    assert.equal(await md('<ol start="4"><li>one</li><li id="a">two</li><li id="b">three</li></ol>', ['#a', '#b']), '5. two\n6. three');
+    assert.equal(await md('<table><tbody><tr><td>x</td></tr><tr><td id="a">1</td><td>2</td></tr><tr><td>3</td><td id="b">4</td></tr></tbody></table>', ['#a', '#b']), '| 1 | 2 |\n| --- | --- |\n| 3 | 4 |');
+    assert.equal(await md('<table><tbody><tr><td id="a">1</td><td id="b">2</td></tr></tbody></table>', ['#a', '#b']), '| 1 | 2 |\n| --- | --- |');
+    assert.equal(await md('<ol><li>Run<pre><code class="language-py">if x:\n    y  = 1\n\n    z</code></pre></li><li>Done</li></ol>'),
+      '1. Run\n   ```py\n   if x:\n       y  = 1\n\n       z\n   ```\n2. Done');
+    assert.equal(await md('<blockquote>See<pre>a\n\n  b</pre></blockquote>'), '> See\n>\n> ```\n> a\n> \n>   b\n> ```');
+    assert.equal(await md('<a href="https://x.test/p"><h3>Big <b>news</b></h3><p>Today</p></a>'), '[Big **news** Today](https://x.test/p)');
+    assert.equal(await md('<table><tr><td><pre>1\n2</pre></td><td><pre>a\n  b</pre></td></tr></table>'), '```\n1\n2\n```\n\n```\na\n  b\n```');
+    assert.equal(await md('<a href="https://x.test/report(a).pdf">Report</a>'), '[Report](https://x.test/report\\(a\\).pdf)');
+    assert.equal(await page.evaluate(() => { document.body.replaceChildren(document.createTextNode('a\u00000\u0000b')); return CopycatMarkdown.fromNode(document.body); }), 'a0b');
+    assert.equal(await md('<p>Seen</p><p style="display:none">Unseen</p>'), 'Seen');
+    console.log('Markdown passed: headings, emphasis, links, images, nested and task lists, quotes, fenced code with language, tables, rules, escaping, selections (including part of a list or table), code in lists and quotes, linked cards.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exit(1); });

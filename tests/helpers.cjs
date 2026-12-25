@@ -6,7 +6,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png' };
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 // Serve `routes` ({'/path': html string | () => html}) plus /ace.js, /cm5/*,
 // /cm6.js and /vs/* (Monaco's AMD build) from node_modules.
@@ -14,7 +14,10 @@ function serve(port, routes) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     let body, type = 'text/html';
-    if (routes[url.pathname] !== undefined) body = typeof routes[url.pathname] === 'function' ? routes[url.pathname](url) : routes[url.pathname];
+    if (routes[url.pathname] !== undefined) {
+      body = typeof routes[url.pathname] === 'function' ? routes[url.pathname](url) : routes[url.pathname];
+      type = TYPES[path.extname(url.pathname)] || type;
+    }
     else if (url.pathname === '/ace.js') { body = fs.readFileSync(require.resolve('ace-builds/src-noconflict/ace.js')); type = TYPES['.js']; }
     else if (url.pathname === '/cm6.js') { body = cm6Bundle(); type = TYPES['.js']; }
     else if (url.pathname.startsWith('/cm5/')) { body = fs.readFileSync(path.join(path.dirname(require.resolve('codemirror/lib/codemirror.js')), '..', url.pathname.slice(5))); type = TYPES[path.extname(url.pathname)]; }
@@ -68,7 +71,7 @@ const pages = {
 
 const pageScripts = ({ bridgeFirst = true } = {}) => {
   const bridge = read('extension/editor-bridge.js');
-  const content = read('extension/settings.js') + '\n' + read('extension/content.js');
+  const content = read('extension/settings.js') + '\n' + read('extension/markdown.js') + '\n' + read('extension/content.js');
   return bridgeFirst ? bridge + '\n' + content : content + '\n' + bridge;
 };
 

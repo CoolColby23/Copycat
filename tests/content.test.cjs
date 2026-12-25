@@ -31,8 +31,13 @@ async function harness(initial = {}, hostname = 'example.com') {
       return stopped;
     }};
 }
-test('restores clipboard, selection, right-click and native shortcuts', async () => {
+test('right-click is left alone by default; the other switches start on', async () => {
   const h = await harness();
+  assert.equal(h.event('contextmenu'), false);
+  for (const type of ['copy','paste','selectstart']) assert.equal(h.event(type), true);
+});
+test('restores clipboard, selection, right-click and native shortcuts', async () => {
+  const h = await harness({version:2, menu:true});
   for (const type of ['copy','cut','paste','contextmenu','selectstart','dragstart']) assert.equal(h.event(type), true);
   for (const key of ['c','x','v','a']) {
     assert.equal(h.event('keydown', {key,ctrlKey:true}), true);
@@ -41,6 +46,9 @@ test('restores clipboard, selection, right-click and native shortcuts', async ()
   assert.equal(h.event('keydown', {key:'s',ctrlKey:true}), false);
   assert.equal(h.event('keydown', {key:'v'}), false);
   assert.equal(h.event('keydown', {key:'v',ctrlKey:true,altKey:true}), false);
+  // With Shift, only paste-without-formatting is a clipboard shortcut.
+  assert.equal(h.event('keydown', {key:'V',ctrlKey:true,shiftKey:true}), true);
+  assert.equal(h.event('keydown', {key:'C',ctrlKey:true,shiftKey:true}), false);
   // Selection CSS waits until the page is seen blocking selection.
   assert.equal(h.document.adoptedStyleSheets.length, 0);
   h.blockSelection();
@@ -48,7 +56,7 @@ test('restores clipboard, selection, right-click and native shortcuts', async ()
   assert.deepEqual(plain(h.sent.at(-1)), {type:'site-state', enabled:true});
 });
 test('each feature can be toggled independently and updates live', async () => {
-  const h = await harness({version:2, copy:false});
+  const h = await harness({version:2, copy:false, menu:true});
   h.blockSelection();
   assert.equal(h.event('copy'),false);
   assert.equal(h.event('paste'),true);
@@ -84,6 +92,10 @@ test('site opt-out restores behavior and preserves other stylesheets', async () 
   assert.deepEqual(plain(h.sent.at(-1)), {type:'site-state', enabled:false});
   h.update({sites:{newValue:{'other.com':false}}},'local');
   assert.equal(h.event('copy'),true);
+  // Sync and update bookkeeping in the same storage doesn't touch pages.
+  const sent = h.sent.length;
+  h.update({syncInfo:{newValue:{at:1}},updateInfo:{newValue:{}}},'local');
+  assert.equal(h.sent.length, sent);
 });
 test('domain rules cover subdomains; specific rules and per-feature overrides win', async () => {
   const h = await harness({sites:{'example.com':false}}, 'docs.example.com');
@@ -105,16 +117,20 @@ test('custom editor clipboard and shortcut handlers are preserved', async () => 
   assert.equal(h.event('keydown',{target,key:'v',ctrlKey:true}),false);
 });
 test('reports what was shielded on the page', async () => {
-  const h = await harness();
+  const h = await harness({version:2, menu:true});
   h.event('copy'); h.event('copy'); h.event('contextmenu'); h.event('keydown',{key:'v',ctrlKey:true});
   const info = await h.stats();
   assert.equal(info.ready, true);
-  assert.deepEqual(plain(info.stats), {copy:2, select:0, menu:1, paste:1, editor:0, autofill:0});
-  assert.deepEqual(plain(info.blockers), {listeners:{}, inline:0, css:0, autocomplete:0});
+  assert.deepEqual(plain(info.stats), {copy:2, select:0, menu:1, paste:1, plain:0, editor:0, autofill:0, reveal:0});
+  assert.deepEqual(plain(info.blockers), {listeners:{}, inline:0, css:0, autocomplete:0, hiddenSelection:0});
 });
 test('plain-text cleanup removes invisible characters and stray whitespace', async () => {
   const h = await harness();
   assert.equal(h.context.__copycatTest.clean('  Zero\u200Bwidth\u00A0soft\u00ADhyphen  \n\n\n\nnext line   '), 'Zerowidth softhyphen\n\nnext line');
+  // Joiners are padding in English but spelling in emoji, Persian and Hindi.
+  const clean = h.context.__copycatTest.clean;
+  assert.equal(clean('pa\u200Dss\u200Cword \u200D1\u200C2'), 'password 12');
+  for (const text of ['👨\u200D👩\u200D👧', '🏳️\u200D🌈', 'می\u200Cخواهم', 'क्\u200Dष']) assert.equal(clean(text), text);
 });
 test('settings normalize junk input and estimate typing time', () => {
   const context = {};

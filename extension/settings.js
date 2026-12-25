@@ -3,15 +3,16 @@
 (() => {
   'use strict';
   if (globalThis.CopycatSettings) return;
-  const FEATURES = ['copy', 'select', 'menu', 'paste', 'autofill'];
+  const FEATURES = ['copy', 'select', 'menu', 'paste', 'plain', 'autofill'];
   const SPEEDS = [5, 8, 12, 20, 30, 45, 60, 100, 0]; // characters/second; 0 = instant
   const DEFAULTS = Object.freeze({
     version: 2,
-    copy: true, select: true, menu: true, paste: true, autofill: false,
+    copy: true, select: true, menu: false, paste: true, plain: false, autofill: false,
     sites: {},
     typing: { cps: 12, countdown: 5, exact: true },
     theme: 'system',
-    snippets: true
+    snippets: true,
+    updates: false
   });
   const bool = (value, fallback) => typeof value === 'boolean' ? value : fallback;
   function normalize(raw) {
@@ -36,8 +37,9 @@
       version: 2,
       copy: bool(raw.copy, true),
       select: bool(raw.select, !legacyCopy),
-      menu: bool(raw.menu, !legacyCopy),
+      menu: bool(raw.menu, false), // Off by default: few sites block right-click.
       paste: bool(raw.paste, true),
+      plain: bool(raw.plain, false),
       autofill: bool(raw.autofill, false),
       sites,
       typing: {
@@ -46,7 +48,8 @@
         exact: bool(typing.exact, true)
       },
       theme: ['system', 'light', 'dark'].includes(raw.theme) ? raw.theme : 'system',
-      snippets: bool(raw.snippets, true)
+      snippets: bool(raw.snippets, true),
+      updates: bool(raw.updates, false)
     };
   }
   // Hostname and each parent domain, most general first: example.com, www.example.com.
@@ -80,14 +83,88 @@
     else sites[host] = keys.length === 1 && keys[0] === 'enabled' ? rule.enabled : rule;
     return sites;
   }
+  // What a site would get for `key` without its own rule: a parent domain's
+  // rule, or the global switch.
+  function inherited(settings, host, key) {
+    const sites = { ...settings.sites };
+    delete sites[host];
+    return effective({ ...settings, sites }, host)[key];
+  }
   function supportedUrl(raw) {
     try {
       const url = new URL(raw);
       if (!['http:', 'https:'].includes(url.protocol)) return null;
       if (url.hostname === 'chromewebstore.google.com' || (url.hostname === 'chrome.google.com' && url.pathname.startsWith('/webstore'))) return null;
+      // Firefox keeps extensions off its add-ons site.
+      if (url.hostname === 'addons.mozilla.org') return null;
       return url;
     } catch { return null; }
   }
+  // Compares "2.10.0" with "v2.9" numerically: negative, zero or positive.
+  function compareVersions(a, b) {
+    const parts = value => String(value || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const x = parts(a), y = parts(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    }
+    return 0;
+  }
+  // ---- Sync across devices (opt-in) ----
+  // storage.sync allows 8 KB per item and 100 KB in all, so preferences go in
+  // one item and site rules are split into "sites0", "sites1"… shards.
+  // Device-only keys (the sync switch itself, update status, snippets) never sync.
+  const SYNCED = ['copy', 'select', 'menu', 'paste', 'plain', 'autofill', 'typing', 'theme', 'snippets', 'updates'];
+  const SHARD_BYTES = 7000; // headroom under the 8,192-byte item limit (key + JSON)
+  const bytes = value => encodeURIComponent(JSON.stringify(value)).replace(/%[\dA-F]{2}/g, '_').length;
+  function toSync(raw) {
+    const settings = normalize(raw);
+    const items = { prefs: {} };
+    for (const key of SYNCED) items.prefs[key] = settings[key];
+    let shard = {}, size = 10, count = 0;
+    for (const host of Object.keys(settings.sites).sort()) {
+      const entry = bytes(host) + bytes(settings.sites[host]) + 2;
+      if (size + entry > SHARD_BYTES && Object.keys(shard).length) { items[`sites${count++}`] = shard; shard = {}; size = 10; }
+      shard[host] = settings.sites[host];
+      size += entry;
+    }
+    if (Object.keys(shard).length) items[`sites${count++}`] = shard;
+    items.shards = count;
+    return items;
+  }
+  // Items can arrive from the account a few at a time. True while the rule list
+  // is missing some of its shards, so nobody mistakes it for a shorter list.
+  function syncIncomplete(items) {
+    if (!items || !Object.keys(items).length) return false;
+    if (!items.prefs || typeof items.prefs !== 'object') return true;
+    if (!Number.isInteger(items.shards)) return true; // Always written, even as 0.
+    const count = Math.min(items.shards, 500);
+    for (let i = 0; i < count; i++) if (!items[`sites${i}`]) return true;
+    return false;
+  }
+  // The synced part of the settings, or null when nothing has been synced yet.
+  function fromSync(items) {
+    if (!items || typeof items.prefs !== 'object' || !items.prefs) return null;
+    const sites = {};
+    const count = Math.min(Number(items.shards) || 0, 500);
+    for (let i = 0; i < count; i++) Object.assign(sites, items[`sites${i}`]);
+    const settings = normalize({ version: 2, ...items.prefs, sites });
+    const synced = { sites: settings.sites };
+    for (const key of SYNCED) synced[key] = settings[key];
+    return synced;
+  }
+  // Combines two synced copies that both moved on from `base`: this device's own
+  // edits win, and everything it didn't touch follows the account.
+  function mergeSync(base, local, remote) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const merged = { version: 2, sites: {} };
+    for (const key of SYNCED) merged[key] = same(local[key], base[key]) ? remote[key] : local[key];
+    for (const host of new Set([...Object.keys(remote.sites), ...Object.keys(local.sites)])) {
+      const rule = (same(local.sites[host], base.sites[host]) ? remote : local).sites[host];
+      if (rule !== undefined) merged.sites[host] = rule;
+    }
+    return fromSync(toSync(merged));
+  }
+  const syncBytes = items => Object.entries(items).reduce((sum, [key, value]) => sum + key.length + bytes(value), 0);
   const speedLabel = cps => cps === 0 ? 'Instant' : `${cps} chars/sec`;
   function estimate(chars, cps) {
     if (!chars) return '';
@@ -98,5 +175,23 @@
   function applyTheme(theme, root = document.documentElement) {
     if (theme === 'system') root.removeAttribute('data-theme'); else root.dataset.theme = theme;
   }
-  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, normalize, lineage, effective, setRule, supportedUrl, speedLabel, estimate, applyTheme });
+  // Firefox has no chrome.debugger, so typing runs through the content script there.
+  const FIREFOX = typeof navigator !== 'undefined' && /\bFirefox\//.test(navigator.userAgent || '');
+  function applyBrowser(root = document.documentElement) {
+    if (FIREFOX) root.classList.add('firefox');
+  }
+  // Chrome has a shortcuts page; Firefox 137+ opens its own shortcut editor.
+  // Older Firefox can do neither (it won't open chrome:// pages), so it gets
+  // directions instead. Resolves to that text, or '' once the editor opened.
+  const SHORTCUTS_HELP = 'To change shortcuts, open about:addons, click the gear icon and choose Manage Extension Shortcuts.';
+  const CHROME_SHORTCUTS_HELP = 'To change shortcuts, open chrome://extensions/shortcuts.';
+  async function openShortcuts() {
+    try {
+      if (chrome.commands?.openShortcutSettings) await chrome.commands.openShortcutSettings();
+      else if (FIREFOX) return SHORTCUTS_HELP;
+      else await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+      return '';
+    } catch { return FIREFOX ? SHORTCUTS_HELP : CHROME_SHORTCUTS_HELP; }
+  }
+  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncIncomplete, mergeSync, syncBytes, lineage, effective, inherited, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
 })();

@@ -67,7 +67,7 @@ async function rawCdp() {
       if (!root || !message.sessionId) return;
       chrome.debugger.onEvent.fire({ tabId: 1, ...(message.sessionId === root ? {} : { sessionId: message.sessionId }) }, message.method, message.params);
     });
-    const context = vm.createContext({ chrome, URL, Date, setTimeout });
+    const context = vm.createContext({ chrome, URL, Date, setTimeout, setInterval, clearInterval });
     context.importScripts = file => vm.runInContext(fs.readFileSync('extension/' + file, 'utf8'), context);
     vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
     const message = msg => new Promise(resolve => chrome.runtime.onMessage.listeners[0](msg, { id: 'test', url: 'chrome-extension://test/popup.html' }, resolve));
@@ -103,7 +103,9 @@ async function rawCdp() {
     for (let i = 0; i < 500; i++) { const s = await message({ type: 'typing-status' }); if (s.state === 'error') { result = s; break; } await new Promise(r => setTimeout(r, 10)); }
     assert.equal(result.state, 'error');
     assert.match(result.message, /Focus moved/);
-    assert.equal(await page.locator('#top').inputValue(), '');
+    // One step already in flight may land after focus moves (documented); at
+    // 20 characters/second a step is a single character.
+    assert.ok((await page.locator('#top').inputValue()).length <= 1, 'at most the in-flight step lands in the new field');
     stored.typing = { cps: 100, countdown: 0, exact: true };
 
     // Exact typing in real editors; options are restored afterwards.
