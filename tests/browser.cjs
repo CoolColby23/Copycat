@@ -48,7 +48,8 @@ const fs = require('node:fs');
         tabs:{query:async()=>[{id:1,url:'https://example.com/page'}],reload:async()=>{},
           sendMessage:async(id,message)=>{window.tabMessages=(window.tabMessages||[]).concat([message]);
             return message.type==='copycat-stats'?{ready:true,stats:{copy:2,select:0,menu:0,paste:0,editor:0,autofill:0},editors:['CodeMirror 6'],blockers:{listeners:{copy:1,menu:2},inline:1,css:3,autocomplete:0}}:{ok:true};}},
-        runtime:{sendMessage:async message=>{
+        runtime:{connect:()=>({onMessage:{addListener(fn){window.progress=fn;}}}),sendMessage:async message=>{
+          if(message.type==='typing-text')return {text:'Typing from the popup.'};
           if(message.type==='typing-start'){window.lastTyping=message;return {ok:true};}
           return {state:'idle',message:'Ready'};
         }},
@@ -104,11 +105,31 @@ const fs = require('node:fs');
     assert.equal(await popup.locator('#type-text').inputValue(),'first snippet\nsecond line');
     await popup.getByRole('button',{name:'Delete snippet 1'}).click();
     await popup.waitForFunction(()=>window.sessionStore.snippets.length===1);
+    // Deleting by keyboard keeps focus: on the next snippet, then the heading.
+    assert.equal(await popup.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Delete snippet 1');
+    await popup.keyboard.press('Enter');
+    await popup.waitForFunction(()=>document.activeElement.id==='snippets-title');
     await popup.locator('#type-text').fill('Typing from the popup.');
     await popup.locator('#type-start').click();
     await popup.waitForFunction(()=>window.closedByTest);
     assert.equal(await popup.evaluate(()=>window.lastTyping.text),'Typing from the popup.');
     assert.equal(await popup.locator('#type-text').inputValue(),'');
+    // Progress is exposed, spoken in coarse steps, and a failed run offers its text back.
+    const spoken = await popup.evaluate(async()=>{
+      const said=[];new MutationObserver(()=>said.push(document.getElementById('type-live').textContent)).observe(document.getElementById('type-live'),{childList:true});
+      window.progress({state:'countdown',sent:0,total:100,message:'Starting in 2 seconds…'});
+      window.progress({state:'countdown',sent:0,total:100,message:'Starting in 1 seconds…'});await 0;
+      for(let sent=0;sent<=60;sent++){window.progress({state:'typing',sent,total:100,cps:10,eta:5,message:`Typing ${sent}`});await 0;}
+      return said;
+    });
+    assert.deepEqual(spoken,['Starting in 2 seconds…','Typing started','25% typed','50% typed']);
+    assert.equal(await popup.getByRole('progressbar',{name:'Typing progress'}).getAttribute('aria-valuenow'),'60');
+    assert.equal(await popup.locator('#type-restore').isVisible(),false);
+    await popup.evaluate(()=>window.progress({state:'error',sent:60,total:100,message:'Focus moved.',held:true}));
+    assert.equal(await popup.locator('#type-live').textContent(),'Focus moved.');
+    await popup.locator('#type-restore').click();
+    await popup.waitForFunction(()=>document.getElementById('type-text').value==='Typing from the popup.');
+    assert.equal(await popup.locator('#type-restore').isVisible(),false);
     // Picker button asks the top frame to start picking, then closes.
     await popup.evaluate(()=>{window.closedByTest=false;});
     await popup.locator('#pick').click();
@@ -119,7 +140,7 @@ const fs = require('node:fs');
     await options.addInitScript(() => {
       const store = {version:2,copy:true,select:true,menu:true,paste:true,sites:{'example.com':false},typing:{cps:12,countdown:5,exact:true},theme:'system'};
       window.chrome = {runtime:{getManifest:()=>({version:'2.0.0'})},tabs:{create:async()=>{}},
-        storage:{local:{get:async()=>JSON.parse(JSON.stringify(store)),set:async changes=>Object.assign(store,changes),clear:async()=>{for(const k in store)delete store[k];}}}};
+        storage:{local:{get:async()=>JSON.parse(JSON.stringify(store)),set:async changes=>{if(window.failSaves)throw Error('disk full');Object.assign(store,changes);},clear:async()=>{for(const k in store)delete store[k];}}}};
       window.testStore=store;
     });
     await options.route('http://popup.test/**', route => {
@@ -145,6 +166,7 @@ const fs = require('node:fs');
     assert.match(await options.locator('#rule-error').textContent(),/Enter a domain/);
     await options.getByRole('button',{name:'Remove rule for example.com'}).click();
     await options.waitForFunction(()=>!('example.com' in window.testStore.sites));
+    assert.equal(await options.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Remove rule for www.school.edu','focus moves to the next rule');
     // One rule left: the filter hides, unless it is in use.
     assert.equal(await options.locator('#rules-head').isVisible(),false);
     await options.evaluate(()=>{const f=document.getElementById('rule-filter');f.value='zzz';f.dispatchEvent(new Event('input'));});
@@ -159,6 +181,26 @@ const fs = require('node:fs');
     await options.locator('#import').setInputFiles({name:'good.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({app:'copycat',paste:false,sites:{'a.com':false}}))});
     await options.waitForFunction(()=>window.testStore.paste===false&&window.testStore.sites['a.com']===false);
     assert.equal(await options.locator('#paste').isChecked(),false);
+    // Import opens from the keyboard.
+    await options.locator('#import-button').focus();
+    const [chooser] = await Promise.all([options.waitForEvent('filechooser'),options.keyboard.press('Enter')]);
+    assert.ok(chooser);
+    // A save that fails says so, and the switch goes back to what is stored.
+    await options.evaluate(()=>{window.failSaves=true;});
+    await options.locator('#copy').click();
+    await options.locator('#save-error',{hasText:'disk full'}).waitFor();
+    assert.equal(await options.locator('#copy').isChecked(),true);
+    await options.evaluate(()=>{window.failSaves=false;});
+    await options.locator('#copy').click();
+    await options.waitForFunction(()=>window.testStore.copy===false);
+    assert.equal(await options.locator('#save-error').isVisible(),false);
+    // Names that aren't one site are added with a note about what they cover.
+    const add = async host => { await options.locator('#rule-host').fill(host); await options.locator('#add-rule button').click(); await options.waitForFunction(host=>host in window.testStore.sites,host); return options.locator('#rule-note').textContent(); };
+    assert.match(await add('com'),/only the address/);
+    assert.match(await add('co.uk'),/every site that ends in \.co\.uk/);
+    assert.equal(await add('localhost'),'');
+    assert.equal(await options.locator('#rule-note').isVisible(),false);
+    assert.equal(await add('example.co.uk'),'');
     console.log('Browser integration passed: native copy/paste, page blockers, opt-out, CSS, popup scopes/speed/details/autofill/snippets/picker and options page (incl. rule filter).');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

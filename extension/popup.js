@@ -174,6 +174,8 @@ const session = chrome.storage?.session;
 function renderSnippets() {
   $('snippets-box').hidden = !settings.snippets || !session;
   const list = $('snippets');
+  // Rebuilding the list would drop keyboard focus from its buttons.
+  const focused = [...list.querySelectorAll('button')].indexOf(document.activeElement);
   list.replaceChildren();
   if (!snippets.length) {
     const none = document.createElement('li'); none.className = 'none'; none.textContent = 'Saved text appears here.'; list.append(none);
@@ -190,6 +192,11 @@ function renderSnippets() {
     item.append(use, remove);
     list.append(item);
   });
+  if (focused >= 0) {
+    // After a delete, the same place holds the next snippet's delete button.
+    const now = list.querySelectorAll('button');
+    (now[Math.min(focused, now.length - 1)] || $('snippets-title')).focus();
+  }
 }
 $('snippet-save').addEventListener('click', async () => {
   const text = $('type-text').value;
@@ -203,6 +210,16 @@ $('type-text').addEventListener('keydown', event => {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !$('type-start').disabled) { event.preventDefault(); $('type-start').click(); }
 });
 
+// Screen readers hear when a run changes state and each quarter of the way,
+// not every character.
+let announced = '';
+function announce(progress) {
+  const quarter = progress.state === 'typing' && progress.total ? Math.floor(progress.sent / progress.total * 4) * 25 : 0;
+  const key = `${progress.state} ${quarter}`;
+  if (progress.state === 'idle' || key === announced) return;
+  announced = key;
+  $('type-live').textContent = progress.state === 'typing' ? (quarter ? `${quarter}% typed` : 'Typing started') : progress.message;
+}
 function showTyping(progress) {
   if (!progress) return;
   typingState = progress;
@@ -215,8 +232,12 @@ function showTyping(progress) {
     if (progress.state === 'typing' && progress.editor) message += ` ${progress.editor} exact mode.`;
     $('type-status').textContent = message;
   }
+  announce(progress);
+  $('type-restore').hidden = !progress.held || running;
   $('progress').hidden = !(running || progress.state === 'done') || !progress.total;
-  $('progress-bar').style.width = `${progress.total ? Math.round(progress.sent / progress.total * 100) : 0}%`;
+  const percent = progress.total ? Math.round(progress.sent / progress.total * 100) : 0;
+  $('progress').setAttribute('aria-valuenow', percent);
+  $('progress-bar').style.width = `${percent}%`;
 }
 $('type-start').addEventListener('click', async () => {
   $('type-start').disabled = true;
@@ -225,7 +246,18 @@ $('type-start').addEventListener('click', async () => {
     if (!result?.ok) throw Error(result?.message || 'Could not start typing.');
     $('type-text').value = '';
     window.close();
-  } catch (error) { $('type-status').textContent = error.message; $('type-start').disabled = !host; }
+  } catch (error) { $('type-status').textContent = $('type-live').textContent = error.message; $('type-start').disabled = !host; }
+});
+// Puts back the text of a run that failed or was stopped, ahead of anything
+// typed here since.
+$('type-restore').addEventListener('click', async () => {
+  const { text } = await chrome.runtime.sendMessage({ type: 'typing-text' }).catch(() => null) || {};
+  $('type-restore').hidden = true;
+  if (!text) return;
+  $('type-text').value = text;
+  updateMeta();
+  $('snippet-save').disabled = !text.trim();
+  $('type-text').focus();
 });
 $('type-stop').addEventListener('click', async () => {
   showTyping(await chrome.runtime.sendMessage({ type: 'typing-stop' }));

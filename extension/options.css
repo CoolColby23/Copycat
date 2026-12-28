@@ -35,6 +35,7 @@ button:hover,.button:hover{filter:brightness(1.05)}
 .rules button{padding:3px 10px;font-size:12px}
 .empty{color:var(--cc-text-muted);font-size:13px;margin:8px 0 0}
 .error{color:var(--cc-danger);font-size:12px;margin:4px 0 0}.error:empty{display:none}
+.save-error{position:sticky;top:8px;z-index:1;margin:0 0 18px;padding:10px 14px;border:1px solid var(--cc-danger);border-radius:8px;background:var(--cc-surface)}
 footer{color:var(--cc-text-muted);font:11px var(--cc-font-mono);padding-bottom:40px}
 @media (max-width:480px){.add-rule{flex-wrap:wrap}.control{align-items:flex-start}}
 footer a{color:var(--cc-accent-text)}

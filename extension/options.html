@@ -3,6 +3,7 @@
 <body>
 <header><img src="icons/icon-48.png" width="44" height="44" alt=""><div><h1>Copycat settings</h1><p>Everything stays on this device unless you turn on sync.</p></div><span class="saved" id="saved" role="status"></span></header>
 <main>
+<p class="error save-error" id="save-error" role="alert"></p>
 <section><h2>Everywhere</h2><p class="lede">Defaults for every site without its own rule.</p>
   <label class="control"><span><strong>Copy &amp; cut</strong><small>Clipboard events and Cmd/Ctrl+C, X</small></span><input id="copy" type="checkbox" role="switch"></label>
   <label class="control"><span><strong>Select text</strong><small>Highlighting, dragging and select-all; overrides user-select CSS</small></span><input id="select" type="checkbox" role="switch"></label>
@@ -12,9 +13,10 @@
   <label class="control"><span><strong>Autofill</strong><small>Remove autocomplete="off" so your browser and password managers can fill forms. Off by default.</small></span><input id="autofill" type="checkbox" role="switch"></label>
 </section>
 
-<section><h2>Site rules</h2><p class="lede">A rule on <code>example.com</code> also covers <code>www.example.com</code> and other subdomains. A more specific rule wins.</p>
+<section><h2 id="rules-title" tabindex="-1">Site rules</h2><p class="lede">A rule on <code>example.com</code> also covers <code>www.example.com</code> and other subdomains. A more specific rule wins.</p>
   <form id="add-rule" class="add-rule"><input id="rule-host" type="text" placeholder="example.com" aria-label="Domain" autocomplete="off" spellcheck="false"><select id="rule-state" aria-label="Rule"><option value="off">Off</option><option value="on">On</option></select><button>Add rule</button></form>
   <p class="error" id="rule-error" role="alert"></p>
+  <p class="empty" id="rule-note" role="status" hidden></p>
   <div class="rules-head" id="rules-head" hidden><span id="rule-count"></span><input id="rule-filter" type="search" placeholder="Filter rules" aria-label="Filter site rules" autocomplete="off" spellcheck="false"></div>
   <ul id="rules" class="rules"></ul>
   <p class="empty" id="no-matches" hidden>No rules match that filter.</p>
@@ -44,7 +46,7 @@
 </section>
 
 <section><h2>Backup</h2><p class="lede">Settings and site rules as a JSON file. Typed text is never stored, so it is never exported.</p>
-  <div class="buttons"><button id="export" class="secondary">Export</button><label class="button secondary">Import<input id="import" type="file" accept="application/json,.json" hidden></label><button id="reset" class="danger">Reset everything</button></div>
+  <div class="buttons"><button id="export" class="secondary">Export</button><button id="import-button" class="secondary">Import</button><input id="import" type="file" accept="application/json,.json" hidden><button id="reset" class="danger">Reset everything</button></div>
   <p class="error" id="backup-error" role="alert"></p>
 </section>
 </main>
