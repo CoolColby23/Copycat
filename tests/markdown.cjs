@@ -98,6 +98,19 @@ break and ![a cat](http://md.test/cat.png) and <https://x.test/>
     assert.equal(await md('<a href="https://x.test/report(a).pdf">Report</a>'), '[Report](https://x.test/report\\(a\\).pdf)');
     assert.equal(await page.evaluate(() => { document.body.replaceChildren(document.createTextNode('a\u00000\u0000b')); return CopycatMarkdown.fromNode(document.body); }), 'a0b');
     assert.equal(await md('<p>Seen</p><p style="display:none">Unseen</p>'), 'Seen');
+    // Hidden items, rows, cells and code, whole or in a selection.
+    const quiet = 'style="display:none"';
+    assert.equal(await md(`<ul><li>a</li><li ${quiet}>no</li><li aria-hidden="true">no</li><li>b</li></ul>`), '- a\n- b');
+    assert.equal(await md(`<table><tr><td>1</td><td ${quiet}>no</td><td>2</td></tr><tr aria-hidden="true"><td>no</td></tr><tbody ${quiet}><tr><td>no</td></tr></tbody><tr><td>3</td><td>4</td></tr></table>`), '| 1 | 2 |\n| --- | --- |\n| 3 | 4 |');
+    assert.equal(await md(`<pre>let a;<span ${quiet}>no</span>\n  b</pre>`), '```\nlet a;\n  b\n```');
+    assert.equal(await md(`<p id="a">One</p><p ${quiet}>no</p><p>Two <span ${quiet}>no</span><b>bold</b></p><p id="b">Three</p>`, ['#a', '#b']), 'One\n\nTwo **bold**\n\nThree');
+    assert.equal(await md(`<ol><li>x</li><li ${quiet}>no</li><li id="a">two</li><li id="b">three</li></ol>`, ['#a', '#b']), '2. two\n3. three');
+    // Text that looks like markup stays text; ordinary < and & stay as they are.
+    assert.equal(await md('<p>Use &lt;em&gt; and &amp;copy; but a &lt; b, R&amp;D</p>'), 'Use \\<em> and \\&copy; but a < b, R&D');
+    assert.equal(await md('<p><code>&lt;em&gt; &amp;amp;</code></p>'), '`<em> &amp;`');
+    // Script links lose their address however they are written.
+    for (const href of ['javascript:x()', 'JavaScript:x()', ' java\nscript:x()', 'data:text/html,x']) assert.equal(await md(`<a href="${href}">Go</a>`), 'Go', href);
+    assert.equal(await md('<a href="mailto:a@b.test">Mail</a>'), '[Mail](mailto:a@b.test)');
     console.log('Markdown passed: headings, emphasis, links, images, nested and task lists, quotes, fenced code with language, tables, rules, escaping, selections (including part of a list or table), code in lists and quotes, linked cards.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

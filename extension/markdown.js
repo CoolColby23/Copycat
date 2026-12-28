@@ -16,7 +16,9 @@
   const plain = text => String(text).replace(/[\u0000-\u0002]/g, ''); // The page's own can't pose as placeholders.
   const escape = text => plain(text)
     .replace(/\\/g, '\\\\')
-    .replace(/([*_`[\]])/g, '\\$1');
+    .replace(/([*_`[\]])/g, '\\$1')
+    // Only where it could read as a tag or an entity: "a < b" and "R&D" stay plain.
+    .replace(/<(?=[a-z/!?]|$)|&(?=#?\w+;|$)/gi, '\\$&');
   // Text that would otherwise start a heading, quote or list item.
   const escapeStart = text => text.replace(/^(\s*)(#{1,6}|>|[-+]|\d+\.)(?=\s)/, (m, space, mark) => `${space}${mark.replace(/^(\d+)\./, '$1\\.').replace(/^([#>+-])/, '\\$1')}`);
 
@@ -31,6 +33,10 @@
   }
   // Copied fragments aren't in the page, so only live nodes have a computed style.
   const hidden = node => node.hidden || node.getAttribute?.('aria-hidden') === 'true' || (node.isConnected && getComputedStyle(node).display === 'none');
+  // Text of code, whose spacing must stay, without the parts that are hidden.
+  const codeText = node => [...node.childNodes].map(child => (child.nodeType === 3 ? child.data : child.nodeType === 1 && !hidden(child) ? codeText(child) : '')).join('');
+  // Parsed, because browsers accept "JavaScript:" and "java\nscript:" too.
+  const scheme = url => { try { return new URL(url).protocol; } catch { return ''; } };
   const absolute = (node, attribute) => {
     const raw = node.getAttribute(attribute) || '';
     try { return new URL(raw, node.baseURI || document.baseURI).href; } catch { return raw; }
@@ -54,7 +60,7 @@
     let number = Number(node.getAttribute('start')) || 1;
     const items = [];
     for (const child of node.children) {
-      if (child.tagName !== 'LI') continue;
+      if (child.tagName !== 'LI' || hidden(child)) continue;
       const box = child.querySelector(':scope > input[type="checkbox"]');
       let marker = ordered ? `${number++}.` : '-';
       if (box) marker += box.checked ? ' [x]' : ' [ ]';
@@ -67,12 +73,12 @@
   }
 
   function table(node, state) {
-    const rows = [...node.querySelectorAll('tr')].filter(row => row.closest('table') === node);
+    const rows = [...node.querySelectorAll('tr')].filter(row => row.closest('table') === node && !hidden(row) && !hidden(row.parentElement));
     if (!rows.length) return '';
     // One row around a code block is layout (line numbers beside code), not data.
-    if (rows.length === 1 && node.querySelector('pre')) return [...rows[0].children].map(cell => `\n\n${block(cell, state)}\n\n`).join('');
+    if (rows.length === 1 && node.querySelector('pre')) return [...rows[0].children].filter(cell => !hidden(cell)).map(cell => `\n\n${block(cell, state)}\n\n`).join('');
     const cells = rows.map(row => [...row.children]
-      .filter(cell => /^T[HD]$/.test(cell.tagName))
+      .filter(cell => /^T[HD]$/.test(cell.tagName) && !hidden(cell))
       .map(cell => inline(cell, { ...state, cell: true }).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
     const width = Math.max(...cells.map(row => row.length));
     const line = row => `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`;
@@ -101,10 +107,10 @@
       case 'EM': case 'I': case 'CITE': return wrap('*', inline(node, state));
       case 'DEL': case 'S': case 'STRIKE': return wrap('~~', inline(node, state));
       case 'CODE': case 'KBD': case 'SAMP':
-        if (state.pre) return node.textContent;
-        return node.textContent ? inlineCode(plain(node.textContent).replace(/\s+/g, ' ')) : '';
+        if (state.pre) return codeText(node);
+        return codeText(node) ? inlineCode(plain(codeText(node)).replace(/\s+/g, ' ')) : '';
       case 'PRE': {
-        const code = plain(node.textContent).replace(/\n$/, '');
+        const code = plain(codeText(node)).replace(/\n$/, '');
         const source = node.querySelector('code') || node;
         const language = (/(?:^|\s)(?:language|lang)-([\w+#.-]+)/.exec(`${source.className} ${node.className}`) || [])[1] || '';
         // A table cell or link holds one line only.
@@ -116,14 +122,14 @@
       case 'A': {
         const text = inline(node, { ...state, link: true }).replace(new RegExp(BREAK, 'g'), ' ').replace(/\s+/g, ' ').trim();
         const href = node.getAttribute('href');
-        if (!href || href.startsWith('javascript:')) return text;
         const url = absolute(node, 'href');
+        if (!href || /^(javascript|vbscript|data):$/.test(scheme(url))) return text;
         if (!text) return '';
         return text === url || text === escape(url) ? `<${url}>` : `[${text}](${target(url)})`;
       }
       case 'IMG': {
         const src = node.getAttribute('src');
-        if (!src || src.startsWith('data:')) return escape(node.getAttribute('alt') || '');
+        if (!src || /^(javascript|vbscript|data):$/.test(scheme(absolute(node, 'src')))) return escape(node.getAttribute('alt') || '');
         return `![${escape(node.getAttribute('alt') || '')}](${target(absolute(node, 'src'))})`;
       }
       case 'UL': case 'OL': return list(node, state);
@@ -177,7 +183,7 @@
       if (element.tagName === 'OL') {
         // Keep the numbers: count the items before the first selected one.
         const range = getSelection()?.rangeCount ? getSelection().getRangeAt(0) : null;
-        const before = range ? [...element.children].filter(item => item.tagName === 'LI' && range.comparePoint(item, item.childNodes.length) < 0).length : 0;
+        const before = range ? [...element.children].filter(item => item.tagName === 'LI' && !hidden(item) && range.comparePoint(item, item.childNodes.length) < 0).length : 0;
         copy.setAttribute('start', (Number(element.getAttribute('start')) || 1) + before);
       }
       copy.append(root);
@@ -202,6 +208,28 @@
     return finish(render(root, { pre: false, code }), code);
   }
 
+  // Like range.cloneContents(), but leaves out what CSS hides: a copy is no
+  // longer in the page, so that can't be told afterwards.
+  function cloneShown(range) {
+    const fragment = document.createDocumentFragment();
+    const copy = (node, into) => {
+      if (!range.intersectsNode(node)) return;
+      if (node.nodeType === 3) {
+        const start = node === range.startContainer ? range.startOffset : 0;
+        const end = node === range.endContainer ? range.endOffset : node.length;
+        into.append(node.data.slice(start, end));
+      } else if (node.nodeType === 1 && !hidden(node)) {
+        const shell = node.cloneNode(false);
+        into.append(shell);
+        for (const child of node.childNodes) copy(child, shell);
+      }
+    };
+    const common = range.commonAncestorContainer;
+    if (common.nodeType === 3) copy(common, fragment);
+    else for (const child of common.childNodes) copy(child, fragment);
+    return fragment;
+  }
+
   function fromSelection(selection = getSelection()) {
     if (!selection || selection.isCollapsed || !selection.rangeCount) return '';
     const fragment = document.createDocumentFragment();
@@ -210,7 +238,7 @@
       const range = selection.getRangeAt(i);
       const common = range.commonAncestorContainer;
       context ??= common.nodeType === 1 ? common : common.parentElement;
-      fragment.append(range.cloneContents());
+      fragment.append(cloneShown(range));
     }
     return fromNode(fragment, context);
   }

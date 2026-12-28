@@ -126,6 +126,27 @@ const PORT = 8775;
     await page.evaluate(() => document.querySelector('img, canvas').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true })));
     assert.deepEqual(await target(), chosen);
 
+    // 2f. Blank and srcdoc frames follow the rules of the page that made them.
+    const prevented = () => page.evaluate(async () => {
+      const results = {};
+      for (const [name, setup] of [['blank', () => {}], ['srcdoc', frame => { frame.srcdoc = '<p>words</p>'; }]]) {
+        const frame = document.createElement('iframe'); setup(frame);
+        const loaded = new Promise(r => { frame.onload = r; });
+        document.body.append(frame); if (name === 'srcdoc') await loaded;
+        await new Promise(r => setTimeout(r, 200));
+        const inside = frame.contentDocument;
+        inside.addEventListener('selectstart', e => e.preventDefault());
+        const event = new frame.contentWindow.Event('selectstart', { bubbles: true, cancelable: true });
+        inside.body.dispatchEvent(event);
+        results[name] = event.defaultPrevented; frame.remove();
+      }
+      return results;
+    });
+    assert.deepEqual(await prevented(), { blank: false, srcdoc: false }, 'unblocked while Copycat is on');
+    await worker.evaluate(() => chrome.storage.local.set({ sites: { localhost: false } }));
+    assert.deepEqual(await prevented(), { blank: true, srcdoc: true }, 'left alone once the site is off');
+    await worker.evaluate(() => chrome.storage.local.set({ sites: {} }));
+
     // 3. Clipboard fallback for content scripts goes through the offscreen page.
     const wrote = await worker.evaluate(() => writeClipboard('from the service worker'));
     assert.equal(wrote, true);

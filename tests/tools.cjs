@@ -115,6 +115,15 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR
     await page.mouse.up();
     await page.waitForFunction(() => window.__sent.filter(m => m.type === 'ocr-area').length === 2);
     assert.deepEqual((await page.evaluate(() => window.__sent.filter(m => m.type === 'ocr-area')[1])).rect, { x: 0, y: 0, width: 230, height: 140 });
+    // By keyboard: arrows place and move a box, Shift resizes it, Enter reads it.
+    await send(page, { type: 'start-area' });
+    await page.keyboard.press('Enter'); // Nothing chosen yet.
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowUp', 'Shift+ArrowRight', 'Shift+ArrowUp']) await page.keyboard.press(key);
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))); // Faked: ignored.
+    assert.equal(await page.evaluate(() => window.__sent.filter(m => m.type === 'ocr-area').length), 2);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__sent.filter(m => m.type === 'ocr-area').length === 3);
+    assert.deepEqual((await page.evaluate(() => window.__sent.filter(m => m.type === 'ocr-area')[2])).rect, { x: 490, y: 290, width: 330, height: 110 });
     // Starting the picker closes an open area selector.
     await send(page, { type: 'start-area' });
     await send(page, { type: 'start-picker' });

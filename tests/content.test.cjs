@@ -23,6 +23,7 @@ async function harness(initial = {}, hostname = 'example.com') {
   await new Promise(resolve => setImmediate(resolve));
   const blockSelection = () => listeners.pointerdown.forEach(fn => fn({type:'pointerdown', target:{nodeType:1, closest:() => null}}));
   return {context, document, update, sent, blockSelection,
+    message: message => new Promise(resolve => onMessage(message, {}, resolve)),
     stats: () => new Promise(resolve => onMessage({type:'copycat-stats'}, {}, resolve)),
     event(type, extra = {}) {
       let stopped = false;
@@ -149,4 +150,15 @@ test('settings normalize junk input and estimate typing time', () => {
   assert.equal(S.estimate(5, 0), 'about a second');
   assert.equal(S.setRule(s, 'a.com', 'enabled', undefined)['a.com'], undefined);
   assert.deepEqual(plain(S.setRule(s, 'c.com', 'paste', false)['c.com']), {paste:false});
+});
+test('copying a selection as plain text keeps its indentation and blank lines', async () => {
+  const h = await harness();
+  const code = '    def f():\n        return 1\n\n\n    x = 2\n';
+  const sent = [];
+  h.context.getSelection = () => code.replace('return', 'ret\u200Burn').replace('x =', 'x\u00A0=');
+  h.document.createElement = () => ({style: {}, attachShadow: () => ({firstChild: {}}), remove() {}});
+  h.document.documentElement.append = () => {};
+  Object.assign(h.context, {setTimeout: () => 0, clearTimeout() {}, navigator: {clipboard: {writeText: async text => { sent.push(text); }}}});
+  await h.message({type: 'copy-plain'});
+  assert.deepEqual(sent, [code]);
 });

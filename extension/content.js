@@ -6,7 +6,19 @@
   const ADAPTED = '.ace_editor, .monaco-editor, .CodeMirror, .cm-editor';
   const top = window === window.top;
   let settings = normalize();
-  let rules = effective(settings, location.hostname);
+  // Blank and srcdoc frames have no address of their own: they belong to the
+  // page that made them, so its rules apply.
+  function siteHost() {
+    if (location.hostname) return location.hostname;
+    const hostOf = address => { try { return new URL(address).hostname; } catch { return ''; } };
+    let host = hostOf(window.origin);
+    for (let frame = window, depth = 0; !host && frame !== frame.parent && depth < 20; depth++) {
+      frame = frame.parent;
+      try { host = frame.location.hostname; } catch { host = hostOf(location.ancestorOrigins?.[depth]); if (!host) break; }
+    }
+    return host || '';
+  }
+  let rules = effective(settings, siteHost());
   let ready = false;
   let sheet;
   let plainCopy = null; // Text for an extension-initiated copy, set just before execCommand.
@@ -179,6 +191,8 @@
   function autofill(on) {
     if (on && !observer && document.documentElement) {
       observer = new MutationObserver(records => {
+        // Fields the page took out no longer need restoring.
+        if (records.some(record => record.removedNodes?.length)) for (const element of unlocked) if (!element.isConnected) unlocked.delete(element);
         for (const record of records) {
           if (record.type === 'attributes') unlock(record.target);
           else for (const node of record.addedNodes) unlock(node);
@@ -189,7 +203,8 @@
     } else if (!on && observer) {
       observer.disconnect();
       observer = null;
-      for (const element of unlocked) element.setAttribute('autocomplete', 'off');
+      // A value the page has set since is its own.
+      for (const element of unlocked) if (!element.hasAttribute('autocomplete')) element.setAttribute('autocomplete', 'off');
       unlocked.clear();
     }
   }
@@ -234,16 +249,20 @@
       if (rule.cssRules && depth < 4) yield* cssRulesOf(rule.cssRules, depth + 1);
     }
   }
-  function hiddenSelectionRules() {
-    let count = 0;
+  // Every readable rule of the page's own style sheets.
+  function* pageRules() {
     for (const item of [...document.styleSheets, ...adopted()].filter(item => item !== sheet && item !== revealSheet)) {
       let list;
       try { list = item.cssRules; } catch { continue; } // Cross-origin sheet.
-      for (const rule of cssRulesOf(list)) {
-        if (!rule.style || !/::?(-moz-)?selection\b/i.test(rule.selectorText || '')) continue;
-        const background = (rule.style.backgroundColor || rule.style.background || '').trim();
-        if (CLEAR.test(background) || CLEAR.test((rule.style.color || '').trim())) count++;
-      }
+      yield* cssRulesOf(list);
+    }
+  }
+  function hiddenSelectionRules() {
+    let count = 0;
+    for (const rule of pageRules()) {
+      if (!rule.style || !/::?(-moz-)?selection\b/i.test(rule.selectorText || '')) continue;
+      const background = (rule.style.backgroundColor || rule.style.background || '').trim();
+      if (CLEAR.test(background) || CLEAR.test((rule.style.color || '').trim())) count++;
     }
     return count;
   }
@@ -264,7 +283,7 @@
   });
 
   function apply() {
-    rules = effective(settings, location.hostname);
+    rules = effective(settings, siteHost());
     if (selectionBlocked) useSheet(sheet ??= makeSheet(CSS), active('select'));
     if (selectionHidden) useSheet(revealSheet ??= makeSheet(REVEAL), active('select'));
     autofill(active('autofill'));
@@ -273,13 +292,17 @@
   }
 
   // ---- Copying text ---------------------------------------------------------
-  function clean(text) {
+  // For text you selected: spacing and line breaks stay, as they may be code.
+  function visible(text) {
     return String(text)
       .replace(/[\u200B\u2060\uFEFF\u00AD]/g, '') // zero-width characters and soft hyphens
       // Zero-width joiners: padding between these characters, but part of the
       // spelling in emoji (family, flags) and in Persian, Hindi and others.
       .replace(/(?<=^|[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{N}\p{P}\s])[\u200C\u200D]+/gu, '')
-      .replace(/ /g, ' ')
+      .replace(/\u00A0/g, ' ');
+  }
+  function clean(text) {
+    return visible(text)
       .replace(/[ \t]+$/gm, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
@@ -394,7 +417,7 @@
       .filter(element => !inside(element))
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   }
-  const TIP = 'Click or Enter to copy · M for Markdown · Shift+click to add more · ↑ ↓ resize · Esc to cancel';
+  const TIP = 'Click or Enter to copy · M for Markdown · Shift+click to add more · Arrow keys to move · Esc to cancel';
   function startPicker() {
     if (picker || !document.documentElement) return;
     stopArea(); // One overlay at a time.
@@ -407,7 +430,7 @@
       .tip{position:fixed;left:50%;top:16px;transform:translateX(-50%);max-width:calc(100vw - 32px);text-align:center;font:600 12px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:8px 14px;border-radius:16px;box-shadow:0 8px 24px #0004}
       </style><div class="box"></div><div class="tip"></div>`;
     mount(host);
-    picker = { host, shadow, box: shadow.querySelector('.box'), tip: shadow.querySelector('.tip'), current: null, trail: [], picked: new Map() };
+    picker = { host, shadow, box: shadow.querySelector('.box'), tip: shadow.querySelector('.tip'), current: null, trail: [], picked: new Map(), keyed: false, at: pointer && `${pointer.x},${pointer.y}` };
     picker.tip.textContent = TIP;
     const place = (box, element) => {
       const rect = element?.getBoundingClientRect();
@@ -446,6 +469,26 @@
         ? `Copied ${[...text].length.toLocaleString('en-US')} characters${blocks > 1 ? ` from ${blocks} blocks` : ''}`
         : text ? 'Copy failed. Try again.' : 'No text found there.'));
     };
+    // Keyboard moves: up to the parent, down to a child, and left or right to
+    // the block before or after, leaving the parent when it has no more.
+    const childrenOf = element => [...(element.shadowRoot || element).children];
+    const pickable = element => {
+      const rect = element.getBoundingClientRect();
+      return element !== picker.host && rect.width > 0 && rect.height > 0 && !element.matches('script, style, template');
+    };
+    const beside = (element, step) => {
+      for (let from = element; from && from !== document.body && from !== document.documentElement; from = parentOf(from)) {
+        const row = [...(from.parentNode?.children || [])];
+        for (let i = row.indexOf(from) + step; i >= 0 && i < row.length; i += step) if (pickable(row[i])) return row[i];
+      }
+      return null;
+    };
+    const go = element => {
+      if (!element) return;
+      picker.keyed = true;
+      element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      show(element);
+    };
     // Keep the highlights on their elements while the page scrolls or resizes.
     let frame = 0;
     const follow = () => {
@@ -458,7 +501,13 @@
       });
     };
     const handlers = {
-      mousemove: event => { picker.trail = []; show(elementAt(event.clientX, event.clientY)); },
+      mousemove: event => {
+        if (!event.isTrusted) return;
+        // Scrolling to a block reports the resting mouse again; that isn't a move.
+        const at = `${event.clientX},${event.clientY}`;
+        if (picker.keyed && at === picker.at) return;
+        picker.at = at; picker.keyed = false; picker.trail = []; show(elementAt(event.clientX, event.clientY));
+      },
       mousedown: block, mouseup: block, pointerdown: block, pointerup: block,
       scroll: follow, resize: follow,
       click: event => {
@@ -469,6 +518,7 @@
         finish(picker.picked.has(element) ? [...picker.picked.keys()] : [...picker.picked.keys(), element]);
       },
       keydown: event => {
+        if (!event.isTrusted) return;
         if (event.key === 'Escape') { block(event); stopPicker(); toast('Picker cancelled'); }
         else if (event.key?.toLowerCase() === 'm' && !event.ctrlKey && !event.metaKey && !event.altKey && (picker.picked.size || picker.current)) {
           block(event);
@@ -478,8 +528,14 @@
           if (event.shiftKey) toggle(picker.current);
           else finish(picker.picked.size ? [...picker.picked.keys()] : [picker.current]);
         } else if (event.key === 'ArrowUp' && picker.current && parentOf(picker.current) && parentOf(picker.current) !== document.documentElement) {
-          block(event); picker.trail.push(picker.current); show(parentOf(picker.current));
-        } else if (event.key === 'ArrowDown' && picker.trail.length) { block(event); show(picker.trail.pop()); }
+          block(event); picker.trail.push(picker.current); go(parentOf(picker.current));
+        } else if (event.key === 'ArrowDown' && picker.current) {
+          block(event); go(picker.trail.pop() || childrenOf(picker.current).find(pickable));
+        } else if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && picker.current) {
+          block(event);
+          const next = beside(picker.current, event.key === 'ArrowRight' ? 1 : -1);
+          if (next) { picker.trail = []; go(next); }
+        }
       }
     };
     picker.handlers = handlers;
@@ -557,38 +613,58 @@
       .shade{position:fixed;inset:0;background:rgb(30 27 46/.3)}
       .box{position:fixed;display:none;border:2px solid #ff7a45;box-shadow:0 0 0 100vmax rgb(30 27 46/.3)}
       .tip{position:fixed;left:50%;top:16px;transform:translateX(-50%);max-width:calc(100vw - 32px);text-align:center;font:600 12px/1.4 system-ui,sans-serif;background:#1e1b2e;color:#fff8f0;padding:8px 14px;border-radius:16px;box-shadow:0 8px 24px #0004}
-      </style><div class="shade"></div><div class="box"></div><div class="tip">Drag over the text you want to copy · Esc to cancel</div>`;
+      </style><div class="shade"></div><div class="box"></div><div class="tip">Drag over the text you want to copy, or use the arrow keys (Shift resizes) and Enter · Esc to cancel</div>`;
     mount(host);
     const box = shadow.querySelector('.box');
     const shade = shadow.querySelector('.shade');
     let start = null;
     let rect = null;
     const block = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+    const draw = next => {
+      rect = next;
+      shade.style.display = 'none';
+      Object.assign(box.style, { display: 'block', left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+    };
+    const read = async chosen => {
+      stopArea();
+      if (!chosen || chosen.width < 8 || chosen.height < 8) { toast('Drag a larger area to copy its text.'); return; }
+      await nextFrame(); // Let the overlay disappear before the screenshot.
+      chrome.runtime?.sendMessage?.({ type: 'ocr-area', rect: onScreen(chosen), ...viewport() })?.catch?.(() => toast('Copycat needs a reload on this page. Reload, then try again.'));
+    };
+    // Arrow keys move the box, or resize it with Shift, and keep it on screen.
+    const nudge = (dx, dy, resize) => {
+      if (!rect) {
+        const width = Math.min(320, innerWidth), height = Math.min(120, innerHeight);
+        draw({ x: Math.round((innerWidth - width) / 2), y: Math.round((innerHeight - height) / 2), width, height });
+        return;
+      }
+      const within = (value, low, high) => Math.min(Math.max(value, low), high);
+      draw(resize
+        ? { ...rect, width: within(rect.width + dx, 10, innerWidth - rect.x), height: within(rect.height + dy, 10, innerHeight - rect.y) }
+        : { ...rect, x: within(rect.x + dx, 0, innerWidth - rect.width), y: within(rect.y + dy, 0, innerHeight - rect.height) });
+    };
     const handlers = {
-      pointerdown: event => { block(event); start = { x: event.clientX, y: event.clientY }; host.setPointerCapture?.(event.pointerId); },
+      pointerdown: event => { block(event); rect = null; start = { x: event.clientX, y: event.clientY }; host.setPointerCapture?.(event.pointerId); },
       pointermove: event => {
         if (!start) return;
         block(event);
         // Pointer capture keeps reporting past the window's edge: stay on screen.
         const x = Math.min(Math.max(event.clientX, 0), innerWidth), y = Math.min(Math.max(event.clientY, 0), innerHeight);
-        rect = { x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
-        shade.style.display = 'none';
-        Object.assign(box.style, { display: 'block', left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+        draw({ x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) });
       },
-      pointerup: async event => {
-        if (!start) return;
-        block(event);
-        const chosen = rect;
-        stopArea();
-        if (!chosen || chosen.width < 8 || chosen.height < 8) { toast('Drag a larger area to copy its text.'); return; }
-        await nextFrame(); // Let the overlay disappear before the screenshot.
-        chrome.runtime?.sendMessage?.({ type: 'ocr-area', rect: onScreen(chosen), ...viewport() })?.catch?.(() => toast('Copycat needs a reload on this page. Reload, then try again.'));
-      },
+      pointerup: event => { if (start) { block(event); read(rect); } },
       // The browser took the pointer (a gesture or a lost touch): start over.
       pointercancel: () => { start = null; rect = null; box.style.display = 'none'; shade.style.display = ''; },
       click: block, mousedown: block, mouseup: block, contextmenu: block
     };
-    const keydown = event => { if (event.key === 'Escape') { block(event); stopArea(); toast('Cancelled'); } };
+    const ARROWS = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] };
+    const keydown = event => {
+      if (!event.isTrusted) return;
+      if (event.key === 'Escape') { block(event); stopArea(); toast('Cancelled'); }
+      else if (start || event.ctrlKey || event.metaKey || event.altKey) return;
+      else if (ARROWS[event.key]) { block(event); nudge(...ARROWS[event.key], event.shiftKey); }
+      else if (event.key === 'Enter' && rect) { block(event); read(rect); }
+    };
     // Only your own drag counts: the page can reach this element and fake events.
     for (const [type, handler] of Object.entries(handlers)) host.addEventListener(type, event => { if (event.isTrusted) handler(event); }, true);
     window.addEventListener('keydown', keydown, true);
@@ -622,7 +698,10 @@
   function claimTyping(exact) {
     const element = deepActive();
     if (!document.hasFocus() || !typable(element)) return null;
-    const editor = exact ? (EDITOR_NAMES.find(([selector]) => element.closest(selector))?.[1] || '') : '';
+    let editor = exact ? (EDITOR_NAMES.find(([selector]) => element.closest(selector))?.[1] || '') : '';
+    // Some editors can't be reached from outside (Monaco without its global
+    // API). Those get the text as ordinary typing.
+    if (editor && element.dispatchEvent(new CustomEvent('copycat:editor-check', { bubbles: true, composed: true, cancelable: true }))) editor = '';
     typing = { element, editor };
     let frameId = 0;
     try { frameId = globalThis.browser?.runtime?.getFrameId?.(window) ?? (top ? 0 : -1); } catch { /* not Firefox */ }
@@ -658,11 +737,7 @@
     window.dispatchEvent(new CustomEvent('copycat:blockers-query'));
     window.removeEventListener('copycat:blockers', receive);
     found.inline = document.querySelectorAll(INLINE.map(name => `[${name}]`).join(',')).length;
-    for (const sheetItem of document.styleSheets) {
-      let cssRules;
-      try { cssRules = sheetItem.cssRules; } catch { continue; } // cross-origin sheet
-      for (const rule of cssRules) if (rule.style && /none/.test(rule.style.userSelect || rule.style.webkitUserSelect || '')) found.css++;
-    }
+    for (const rule of pageRules()) if (rule.style && /none/.test(rule.style.userSelect || rule.style.webkitUserSelect || '')) found.css++;
     found.css += document.querySelectorAll('[style*="user-select" i]').length;
     found.autocomplete = document.querySelectorAll(AUTOCOMPLETE).length + unlocked.size;
     return found;
@@ -686,7 +761,7 @@
         if (top && ready) respond({ enabled: rules.enabled, page: PAGE });
         return;
       case 'copy-plain': {
-        const text = clean(selectedText() || message.fallback || '');
+        const text = visible(selectedText() || message.fallback || '');
         Promise.resolve(copyText(text)).then(ok => { toast(ok ? 'Copied as plain text' : 'Copy failed. Try again.'); respond({ ok }); });
         return true;
       }
@@ -696,7 +771,7 @@
         let target = element;
         while (target && target.parentElement && textOf(target).length < 2) target = target.parentElement;
         const text = target ? textOf(target) : '';
-        Promise.resolve(copyText(text)).then(ok => { toast(ok ? `Copied ${[...text].length.toLocaleString('en-US')} characters` : 'No text found there.'); respond({ ok }); });
+        Promise.resolve(copyText(text)).then(ok => { toast(ok ? copied(text) : text ? 'Copy failed. Try again.' : 'No text found there.'); respond({ ok }); });
         return true;
       }
       case 'typing-claim': {
@@ -712,7 +787,7 @@
         respond({ ok: true });
         return;
       case 'copy-markdown': {
-        const text = globalThis.CopycatMarkdown?.fromSelection() || clean(selectedText() || message.fallback || '');
+        const text = globalThis.CopycatMarkdown?.fromSelection() || visible(selectedText() || message.fallback || '');
         Promise.resolve(copyText(text)).then(ok => { toast(ok ? 'Copied as Markdown' : 'Copy failed. Try again.'); respond({ ok }); });
         return true;
       }

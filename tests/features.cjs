@@ -24,6 +24,13 @@ const send = (page, message) => page.evaluate(message => new Promise(resolve => 
       <script>document.addEventListener('copy',e=>e.preventDefault());document.addEventListener('paste',e=>e.preventDefault());
       document.getElementById('copy-plain').onclick=()=>window.__onMessage({type:'copy-plain'},{},r=>window.done=r);
       document.getElementById('copy-element').onclick=()=>window.__onMessage({type:'copy-element'},{},r=>window.done=r);</script>`,
+    '/keys': `<!doctype html><title>Keys</title><style>@media all{@layer x{.a{user-select:none}}}p,li{margin:0}</style>
+      <section><p id="first">First block</p><p style="display:none">hidden</p><p id="second">Second block</p></section>
+      <ul id="list"><li>One</li><li>Two</li></ul><form><input id="mine" autocomplete="off"><input id="gone" autocomplete="off"></form>
+      <script>const same=()=>{};for(let i=0;i<3;i++)document.addEventListener('copy',same);document.addEventListener('copy',same,true);
+      const paste=()=>{};document.addEventListener('paste',paste);document.removeEventListener('paste',paste);
+      const stop=new AbortController();document.addEventListener('cut',()=>{},{signal:stop.signal});stop.abort();
+      addEventListener('contextmenu',()=>{});</script>`,
     '/cm6': pages.cm6(true),
     '/monaco': pages.monaco(true)
   });
@@ -129,6 +136,56 @@ const send = (page, message) => page.evaluate(message => new Promise(resolve => 
     assert.equal(await page.evaluate(() => window.__copycatTest.startArea()), true);
     assert.equal(await page.evaluate(() => window.__copycatTest.pickerActive()), false, 'picker closed for the area selector');
     await page.evaluate(() => window.__copycatTest.stopArea());
+
+    // Counts: a listener registered twice is one, removed ones are none, and
+    // no-select rules inside @media and @layer are found.
+    const keys = await context.newPage();
+    keys.on('pageerror', error => errors.push(error.message));
+    await keys.addInitScript({ content: chromeMock + pageScripts({ bridgeFirst: false }) });
+    await keys.goto(`http://localhost:${PORT}/keys`);
+    while (!(await keys.evaluate(() => Boolean(window.updateCopycat)))) await new Promise(r => setTimeout(r, 20));
+    const counted = await keys.evaluate(() => window.__copycatTest.blockers());
+    assert.deepEqual(counted.listeners, { copy: 2, menu: 1 });
+    assert.equal(counted.css, 1);
+    // Autofill off again: a value the page set meanwhile stays, and fields it
+    // removed are let go.
+    await keys.evaluate(() => window.updateCopycat({ autofill: { newValue: true } }, 'local'));
+    await keys.evaluate(() => { document.getElementById('mine').setAttribute('autocomplete', 'email'); document.getElementById('gone').remove(); });
+    assert.equal((await keys.evaluate(() => new Promise(r => setTimeout(() => r(window.__copycatTest.blockers()), 20)))).autocomplete, 1);
+    await keys.evaluate(() => window.updateCopycat({ autofill: { newValue: false } }, 'local'));
+    assert.equal(await keys.locator('#mine').getAttribute('autocomplete'), 'email');
+    // The picker by keyboard: across, out of a parent, into a child.
+    const pickBy = async (...presses) => {
+      await keys.evaluate(() => navigator.clipboard.writeText(''));
+      const at = await keys.locator('#first').boundingBox();
+      await keys.mouse.move(at.x + 5, at.y + 5);
+      await send(keys, { type: 'start-picker' });
+      for (const key of presses) await keys.keyboard.press(key);
+      await keys.keyboard.press('Enter');
+      await keys.waitForFunction(async () => (await navigator.clipboard.readText()) !== '');
+      return keys.evaluate(() => navigator.clipboard.readText());
+    };
+    assert.equal(await pickBy('ArrowRight'), 'Second block', 'skips the hidden block');
+    assert.equal(await pickBy('ArrowRight', 'ArrowLeft'), 'First block');
+    assert.match(await pickBy('ArrowRight', 'ArrowRight'), /One\nTwo/);
+    assert.equal(await pickBy('ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowRight'), 'Two');
+    // Keys and mouse moves the page fakes don't count.
+    await send(keys, { type: 'start-picker' });
+    await keys.evaluate(() => { for (const key of ['Enter', 'm', 'Escape']) window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1, clientY: 1 })); });
+    assert.equal(await keys.evaluate(() => window.__copycatTest.pickerActive()), true);
+    await keys.keyboard.press('Escape');
+    // "Copy text from here" says when it was the copying that failed.
+    await keys.locator('#first').click({ button: 'right' });
+    const said = await keys.evaluate(async () => {
+      document.execCommand = () => false; navigator.clipboard.writeText = async () => { throw Error('denied'); };
+      const words = []; const attach = Element.prototype.attachShadow;
+      Element.prototype.attachShadow = function (init) { const root = attach.call(this, init); queueMicrotask(() => words.push(root.textContent)); return root; };
+      await new Promise(resolve => window.__onMessage({ type: 'copy-element' }, {}, resolve));
+      return words.at(-1);
+    });
+    assert.equal(said, 'Copy failed. Try again.');
+    await keys.close();
+    await page.bringToFront();
 
     // 1. CodeMirror 6 paste through a page blocker, with undo and read-only.
     const sentence = 'Symmetric encryption is fast and efficient for large data but suffers from difficult secure key distribution and poor scalability for many users.';
