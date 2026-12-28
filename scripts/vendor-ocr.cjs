@@ -11,7 +11,11 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'extension', 'vendor', 'tesseract');
-const from = (pkg, file) => path.join(path.dirname(require.resolve(`${pkg}/package.json`)), file);
+// The engine is the copy tesseract.js itself resolves to, so the two always
+// match; it isn't a dependency of its own in package.json.
+const manifestOf = (pkg) => require.resolve(`${pkg}/package.json`, pkg === 'tesseract.js-core'
+  ? { paths: [path.dirname(require.resolve('tesseract.js/package.json'))] } : undefined);
+const from = (pkg, file) => path.join(path.dirname(manifestOf(pkg)), file);
 
 const files = [
   [from('tesseract.js', 'dist/tesseract.min.js'), 'tesseract.min.js'],
@@ -37,6 +41,6 @@ for (const [source, target] of files) {
   fs.copyFileSync(source, path.join(out, target));
 }
 const versions = ['tesseract.js', 'tesseract.js-core', '@tesseract.js-data/eng']
-  .map((pkg) => `${pkg}@${require(`${pkg}/package.json`).version}`).join('\n');
+  .map((pkg) => `${pkg}@${require(manifestOf(pkg)).version}`).join('\n');
 fs.writeFileSync(path.join(out, 'VERSIONS.txt'), `${versions}\n`);
 console.log(`vendor-ocr: copied ${files.length} files to ${path.relative(root, out)}\n${versions}`);
