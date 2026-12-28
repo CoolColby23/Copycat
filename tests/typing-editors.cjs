@@ -67,7 +67,7 @@ async function rawCdp() {
       if (!root || !message.sessionId) return;
       chrome.debugger.onEvent.fire({ tabId: 1, ...(message.sessionId === root ? {} : { sessionId: message.sessionId }) }, message.method, message.params);
     });
-    const context = vm.createContext({ chrome, URL, Date, setTimeout, setInterval, clearInterval });
+    const context = vm.createContext({ chrome, URL, Date, setTimeout: (fn, ms) => ms > 60000 ? setTimeout(fn, ms).unref() : setTimeout(fn, ms), clearTimeout, setInterval: (...a) => setInterval(...a).unref(), clearInterval });
     context.importScripts = file => vm.runInContext(fs.readFileSync('extension/' + file, 'utf8'), context);
     vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
     const message = msg => new Promise(resolve => chrome.runtime.onMessage.listeners[0](msg, { id: 'test', url: 'chrome-extension://test/popup.html' }, resolve));
@@ -137,6 +137,9 @@ async function rawCdp() {
     assert.equal(result.state, 'done', result.message);
     assert.equal(await page.evaluate(() => ed.getValue()), code);
     assert.equal(await page.evaluate(() => ed.getRawOptions().autoIndent), 'full');
+    // Options the page never set go back to Monaco's defaults.
+    assert.deepEqual(await page.evaluate(() => { const id = monaco.editor.EditorOption; return [ed.getOption(id.autoClosingBrackets), ed.getOption(id.autoSurround), ed.getOption(id.suggestOnTriggerCharacters), ed.getOption(id.quickSuggestions).other, ed.getOption(id.acceptSuggestionOnEnter)]; }),
+      ['languageDefined', 'languageDefined', true, 'on', 'on']);
     console.log('Typing editors passed: same-origin and cross-origin frames (with focus-change stop), exact typing in CodeMirror 5, CodeMirror 6 and Monaco with options restored.');
   } finally { cdp.close(); await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

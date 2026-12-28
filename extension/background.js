@@ -6,6 +6,19 @@ const { normalize, setRule, supportedUrl, compareVersions } = CopycatSettings;
 const MAX_CHARS = 20000;
 let job = null;
 let last = { state: 'idle', sent: 0, total: 0, message: 'Ready to type.' };
+// Text of a run that failed or was stopped, so the popup can offer it back.
+// In memory only, and dropped after a few minutes or when the next run starts.
+const HOLD_MS = 5 * 60 * 1000;
+let held = '';
+let releaseHeld = () => {};
+function holdText(text) {
+  releaseHeld();
+  held = text;
+  void keepAlive(new Promise(resolve => {
+    const timer = setTimeout(() => releaseHeld(), HOLD_MS);
+    releaseHeld = () => { clearTimeout(timer); held = ''; releaseHeld = () => {}; resolve(); };
+  })).then(notify);
+}
 const ports = new Set();
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 // Browsers unload an idle background after about 30 seconds. Reading a large
@@ -16,7 +29,7 @@ function keepAlive(work) {
 }
 
 function status() {
-  if (!job) return last;
+  if (!job) return { ...last, held: Boolean(held) };
   const remaining = job.total - job.sent;
   const eta = job.cps ? Math.ceil(remaining / job.cps) : 0;
   return {
@@ -101,7 +114,7 @@ const EXACT_EDITOR = `function(on) {
     const keys = ['autoClosingBrackets', 'autoClosingQuotes', 'autoClosingOvertype', 'autoIndent', 'autoSurround', 'formatOnType', 'acceptSuggestionOnEnter', 'quickSuggestions', 'suggestOnTriggerCharacters'];
     if (on) { const raw = ed.getRawOptions(); root.__copycatSaved = Object.fromEntries(keys.map(k => [k, raw[k]]));
       ed.updateOptions({autoClosingBrackets:'never', autoClosingQuotes:'never', autoClosingOvertype:'never', autoIndent:'none', autoSurround:'never', formatOnType:false, acceptSuggestionOnEnter:'off', quickSuggestions:false, suggestOnTriggerCharacters:false}); }
-    else if (saved) { ed.updateOptions(Object.fromEntries(keys.filter(k => saved[k] !== undefined).map(k => [k, saved[k]]))); delete root.__copycatSaved; }
+    else if (saved) { ed.updateOptions(saved); /* undefined puts an option the page never set back to its default */ delete root.__copycatSaved; }
     return 'Monaco';
   }
   return '';
@@ -245,6 +258,7 @@ async function run(current, text) {
       state: current.error ? 'error' : current.cancelled ? 'stopped' : 'done', sent: current.sent, total: current.total,
       message: current.error || (current.cancelled ? current.reason : 'Typing finished. Check the text in the page.')
     };
+    if (last.state !== 'done') holdText(text);
     if (job === current) job = null;
     notify();
     try { await chrome.action.setBadgeText({ tabId: current.tabId, text: '' }); } catch { /* tab closed */ }
@@ -262,6 +276,7 @@ async function startTyping(message) {
   const { cps, countdown, exact } = settings.typing;
   job = { tabId: tab.id, url: tab.url, state: 'countdown', startsAt: Date.now() + countdown * 1000, sent: 0, total: [...text].length, cps, exact, cancelled: false };
   const current = job;
+  releaseHeld();
   void keepAlive(run(current, text));
   return { ok: true, ...status() };
 }
@@ -300,6 +315,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return;
   if (message.target === 'offscreen') return; // For the offscreen document, not us.
   if (message.type === 'typing-status') { respond(status()); return; }
+  if (message.type === 'typing-text') { respond({ text: held }); return; }
   if (message.type === 'sync-status') { syncStatus().then(respond); return true; }
   if (message.type === 'sync-now') { syncNow().then(respond, error => respond({ error: error.message })); return true; }
   if (message.type === 'update-status') { updateStatus({ force: Boolean(message.force) }).then(respond, error => respond({ error: error.message })); return true; }
@@ -490,6 +506,7 @@ const UPDATE_SOURCES = [
   'https://api.github.com/repos/CoolColby23/Copycat/releases/latest'
 ];
 const DAY = 24 * 60 * 60 * 1000;
+const RETRY = 60 * 60 * 1000; // After a failed check, such as starting up offline.
 // Startup, the popup and settings can ask at the same moment: they share a check.
 let checking = null;
 async function updateStatus(options = {}) {
@@ -506,7 +523,10 @@ async function checkUpdates({ force = false } = {}) {
   const stored = await chrome.storage.local.get(null);
   const settings = normalize(stored);
   let info = stored.updateInfo && typeof stored.updateInfo === 'object' ? stored.updateInfo : null;
-  const due = !info?.checkedAt || Date.now() - info.checkedAt > DAY;
+  // checkedAt is the last answer; triedAt the last failure (3.0.0 used checkedAt for both).
+  const due = info?.error
+    ? Date.now() - (info.triedAt ?? info.checkedAt ?? 0) > RETRY
+    : !info?.checkedAt || Date.now() - info.checkedAt > DAY;
   if (force || (settings.updates && due)) {
     let error = '';
     for (const source of UPDATE_SOURCES) {
@@ -521,7 +541,7 @@ async function checkUpdates({ force = false } = {}) {
         break;
       } catch (failure) { error = "Couldn't reach the update server."; }
     }
-    if (error) info = { ...(info || {}), checkedAt: Date.now(), error };
+    if (error) info = { ...(info || {}), triedAt: Date.now(), error };
     await chrome.storage.local.set({ updateInfo: info });
   }
   return {
@@ -553,15 +573,51 @@ function syncError(error) {
   if (/WRITE_OPERATIONS/i.test(text)) return 'Synced too often; trying again in a minute.';
   return `Sync failed: ${text}`;
 }
-async function pushSync() {
-  clearTimeout(pushTimer); pushTimer = null;
+// Pushes, pulls and joins take turns: one that overlapped another could write
+// back settings it read before the other finished.
+let syncTurn = Promise.resolve();
+const inTurn = work => {
+  const result = syncTurn.then(work);
+  syncTurn = result.catch(() => {});
+  return result;
+};
+const pushSync = () => inTurn(push);
+const pullSync = () => inTurn(pull);
+const startSync = () => inTurn(join);
+// Whether the account's copy can't be used yet. Missing items always wait.
+// Shards from different versions wait too, but only for a moment: two devices
+// writing at once can leave the account that way for good.
+const MIXED_WAIT = 20000;
+let mixed = { items: '', settled: false, timer: null };
+function arriving(items) {
+  if (CopycatSettings.syncIncomplete(items)) return true;
+  if (!CopycatSettings.syncMixed(items)) return false;
+  const seen = JSON.stringify(items);
+  if (mixed.items === seen) return !mixed.settled;
+  clearTimeout(mixed.timer);
+  const current = mixed = { items: seen, settled: false, timer: null };
+  current.timer = setTimeout(() => { current.settled = true; resumeSync().catch(() => {}); }, MIXED_WAIT);
+  return true;
+}
+async function resumeSync() {
+  const { sync, syncJoining, syncPending } = await chrome.storage.local.get(['sync', 'syncJoining', 'syncPending']);
+  if (sync !== true) return;
+  return syncJoining ? startSync() : syncPending ? pushSync() : pullSync();
+}
+async function push() {
+  cancelPush();
   const local = await chrome.storage.local.get(null);
   if (local.sync !== true || !chrome.storage.sync) return;
   const mine = syncedPart(local);
   try {
     const remote = await chrome.storage.sync.get(null);
-    const complete = !CopycatSettings.syncIncomplete(remote);
-    const theirs = complete ? CopycatSettings.fromSync(remote) : null;
+    if (arriving(remote)) {
+      // Writing now would replace rules this device hasn't seen. The edit stays
+      // pending, and the next change to the account brings us back here.
+      await chrome.storage.local.set({ syncPending: true });
+      return await syncLog({ error: ARRIVING });
+    }
+    const theirs = CopycatSettings.fromSync(remote);
     // Another device may have changed the account since this one last matched
     // it: send only what was edited here, and keep the rest of the account.
     const result = theirs && local.syncBase ? CopycatSettings.mergeSync(syncedPart(local.syncBase), mine, theirs) : mine;
@@ -593,18 +649,27 @@ async function pushSync() {
     if (/WRITE_OPERATIONS/i.test(String(error?.message))) schedulePush(60000);
   }
 }
-function schedulePush(delay = 1500) {
-  clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { pushSync().catch(() => {}); }, delay);
+let pushAwake = () => {};
+function cancelPush() {
+  clearTimeout(pushTimer); pushTimer = null;
+  pushAwake(); pushAwake = () => {};
 }
-async function pullSync() {
+function schedulePush(delay = 1500) {
+  cancelPush();
+  pushTimer = setTimeout(() => { pushSync().catch(() => {}); }, delay);
+  // A longer wait would outlast an idle background.
+  if (delay > 20000) void keepAlive(new Promise(resolve => { pushAwake = resolve; }));
+}
+async function pull() {
   const local = await chrome.storage.local.get(null);
-  if (local.sync !== true || !chrome.storage.sync || pushTimer || local.syncPending) return; // A local edit is about to win.
+  if (local.sync !== true || !chrome.storage.sync || pushTimer) return; // A local edit is about to win.
+  if (local.syncPending && !local.syncJoining) { schedulePush(); return; } // It was waiting for the account.
   const before = syncedPart(local);
   const items = await chrome.storage.sync.get(null);
-  if (CopycatSettings.syncIncomplete(items)) return 'arriving'; // The rest brings us back here.
+  if (arriving(items)) return 'arriving'; // The rest brings us back here.
   const remote = CopycatSettings.fromSync(items);
   if (!remote) return;
+  if (local.syncInfo?.error === ARRIVING) await syncLog({});
   if (local.syncJoining) return joinSync(local, remote);
   if (sameJson(remote, before)) {
     if (!sameJson(local.syncBase, remote)) await chrome.storage.local.set({ syncBase: remote });
@@ -619,13 +684,13 @@ async function pullSync() {
 }
 // Turning sync on: adopt what's already in the account (from another device),
 // keep this device's site rules alongside, then push the result.
-async function startSync() {
+async function join() {
   if (!chrome.storage.sync) return syncLog({ error: "This browser doesn't support sync." });
   try {
     // Until the account has been read, nothing here may be pushed over it.
     await chrome.storage.local.set({ syncJoining: true });
     const items = await chrome.storage.sync.get(null);
-    if (CopycatSettings.syncIncomplete(items)) return syncLog({ error: ARRIVING });
+    if (arriving(items)) return await syncLog({ error: ARRIVING });
     await joinSync(await chrome.storage.local.get(null), CopycatSettings.fromSync(items));
   } catch (error) { await syncLog({ error: syncError(error) }); }
 }
@@ -635,24 +700,24 @@ async function joinSync(local, remote) {
   // closes first; otherwise the next pull would drop this device's own rules.
   await chrome.storage.local.set({ syncPending: true, ...(remote ? { version: 2, ...remote, sites: { ...remote.sites, ...normalize(local).sites }, syncBase: remote } : {}) });
   await chrome.storage.local.remove('syncJoining');
-  await pushSync();
+  await push();
 }
 async function syncNow() {
-  const local = await chrome.storage.local.get(['sync', 'syncPending', 'syncJoining']);
-  if (local.sync !== true) return { enabled: false };
-  if (local.syncJoining) { await startSync(); return syncStatus(); }
-  // An edit waiting to be pushed is newer than the account: push it now.
-  // Otherwise fetch the account first, and stop if it can't be read, so a
-  // stale copy here never overwrites a newer one from another device.
-  const pending = pushTimer !== null || local.syncPending === true;
-  clearTimeout(pushTimer); pushTimer = null;
-  if (!pending) {
-    try {
-      if (await pullSync() === 'arriving') { await syncLog({ error: ARRIVING }); return syncStatus(); }
+  await inTurn(async () => {
+    const local = await chrome.storage.local.get(['sync', 'syncPending', 'syncJoining']);
+    if (local.sync !== true) return;
+    if (local.syncJoining) return join();
+    // An edit waiting to be pushed is newer than the account: push it now.
+    // Otherwise fetch the account first, and stop if it can't be read, so a
+    // stale copy here never overwrites a newer one from another device.
+    const pending = pushTimer !== null || local.syncPending === true;
+    cancelPush();
+    if (!pending) {
+      try { if (await pull() === 'arriving') return await syncLog({ error: ARRIVING }); }
+      catch (error) { return syncLog({ error: syncError(error) }); }
     }
-    catch (error) { await syncLog({ error: syncError(error) }); return syncStatus(); }
-  }
-  await pushSync();
+    await push();
+  });
   return syncStatus();
 }
 async function syncStatus() {
@@ -666,7 +731,7 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   if (changes.snippets?.newValue === false) chrome.storage.session?.remove('snippets')?.catch?.(() => {});
   if ('sync' in changes) {
     if (changes.sync.newValue === true) startSync();
-    else { clearTimeout(pushTimer); pushTimer = null; }
+    else cancelPush();
     return;
   }
   if (Object.keys(changes).some(key => SYNC_KEYS.has(key))) {
