@@ -183,8 +183,10 @@ const fs = require('node:fs');
     assert.equal(await options.locator('#paste').isChecked(),false);
     // Import opens from the keyboard.
     await options.locator('#import-button').focus();
-    const [chooser] = await Promise.all([options.waitForEvent('filechooser'),options.keyboard.press('Enter')]);
-    assert.ok(chooser);
+    // Headless Chrome on Linux doesn't report the file dialog, so watch the input it opens from.
+    await options.evaluate(()=>document.getElementById('import').addEventListener('click',event=>{event.preventDefault();window.importOpened=event.target.type;},{once:true}));
+    await options.keyboard.press('Enter');
+    await options.waitForFunction(()=>window.importOpened==='file');
     // A save that fails says so, and the switch goes back to what is stored.
     await options.evaluate(()=>{window.failSaves=true;});
     await options.locator('#copy').click();

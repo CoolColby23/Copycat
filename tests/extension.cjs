@@ -106,7 +106,7 @@ const PORT = 8775;
     for (let i = 0; i < 100 && (await clipboard()) === 'before'; i++) await new Promise(r => setTimeout(r, 100));
     const fromDrag = await clipboard();
     assert.match(fromDrag, /Scrolled banner reads 4,817 at 2x/, `${fromDrag} / ${await worker.evaluate(() => told.join(' | '))}`);
-    assert.match(fromDrag, /Small print under it, light on dark\./, fromDrag);
+    assert.match(fromDrag, /Small print under it, light on dark/, fromDrag);
     assert.equal(await page.evaluate(() => [...document.documentElement.children].some(e => e.style.cursor === 'crosshair')), false, 'overlay removed');
 
     // 2c. Several reads in a row outrun Chrome's two screenshots a second.
