@@ -143,3 +143,7 @@ The fixed-name copies start with v3.0.0; v2.0.0 has only the versioned files.
 Host it anywhere that serves static files. On Vercel, set **Root Directory** to `website`; no environment variables are needed.
 
 Preview it with `python3 -m http.server 8000 -d website`. The popup screenshots in `website/assets/popup-light.png` and `popup-dark.png` come from the real popup: run `npm run website:screenshots` after changing it.
+
+## License
+
+Copycat is available under the [MIT License](LICENSE). The bundled Tesseract.js text reader and its parts keep their own licenses, which are in `extension/vendor/tesseract/`.
