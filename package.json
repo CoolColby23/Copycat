@@ -2,6 +2,7 @@
   "name": "copycat-extension",
   "version": "3.0.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "release:build": "node scripts/build-release.cjs",
