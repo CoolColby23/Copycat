@@ -2,6 +2,24 @@
 
 Each GitHub release's notes come from its section below. To ship a release, run `npm run release:bump -- x.y.z` (or edit `"version"` in `extension/manifest.json` yourself and add a `## [x.y.z]` section here), write the notes, and push to `main`.
 
+## [Unreleased]
+
+- **Sync no longer overwrites an account that is still arriving.** An edit made while your account's settings are only partly there now waits for the rest instead of replacing it.
+- Two quick edits on one device can't undo each other when the first is slow to sync, and changes to different switches of the same site, or to different typing settings, on two devices are now both kept.
+- After syncing too often, the retry a minute later now happens even when the browser is idle.
+- **Your text isn't lost when typing fails or is stopped.** The popup offers it back for a few minutes. It's kept in memory only.
+- Turning Copycat off for a site now also covers the site's blank embedded frames, which some rich editors type into.
+- Monaco editors get all their own settings back after exact typing. In Firefox, typing works in Monaco editors that can't be reached from outside, instead of stopping with a read-only message.
+- **Copy as Markdown** leaves out hidden list items, table cells and code, keeps text such as `<em>` as text, and drops script links however they are written.
+- **Copy as plain text** keeps indentation and blank lines, so copied code stays intact.
+- **Keyboard**: the picker's arrow keys also reach the blocks beside and inside the current one. *Copy text from area* works with the arrow keys (Shift resizes) and Enter. *Import* can be reached with Tab, and removing a rule or snippet keeps your place in the list.
+- Screen readers hear typing progress in quarters instead of every character.
+- The settings page says when something couldn't be saved, and explains rules such as `com` or `co.uk` that don't match one site.
+- Pages can no longer press the picker's keys for you.
+- Turning Autofill off keeps values the page has set since. The *Restrictions found* counts skip repeated and removed listeners and include nested styles. *Copy text from here* says when the copy itself failed.
+- A failed update check is tried again after an hour instead of a day.
+- The text reader's engine is now the version its library asks for (Tesseract core 7.0.0).
+
 ## [3.0.0]
 
 **One-time change for Chrome:** Copycat now has a fixed extension ID, so Chrome treats this version as a new extension and settings saved by earlier copies aren't carried over. Before updating, use **Export** in settings; afterwards, use **Import**. From now on the ID stays the same wherever the folder is. The install steps below explain it.

@@ -2,7 +2,8 @@ name: Release extension
 
 # Edit "version" in extension/manifest.json (or run `npm run release:bump -- x.y.z`)
 # and add a matching "## [x.y.z]" section to CHANGELOG.md.
-# - On pull requests, the check job confirms the release would build.
+# - On pull requests, the check jobs run the unit and browser tests and confirm
+#   the release would build.
 # - On main, if that version has no GitHub release yet, it zips the extension
 #   folder and publishes release vX.Y.Z with install steps and the changelog.
 #   The release also carries a Firefox zip. If the AMO_JWT_ISSUER and
@@ -14,17 +15,12 @@ on:
     paths:
       - extension/manifest.json
   pull_request:
-    paths:
-      - extension/**
-      - CHANGELOG.md
-      - scripts/build-release.cjs
-      - scripts/firefox-manifest.cjs
-      - scripts/amo-metadata.json
-      - .github/workflows/release.yml
   workflow_dispatch:
 
+# Only the release job may write. Actions are pinned to commits, and tools come
+# from package-lock.json, so nothing changes under the signing keys unseen.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -34,10 +30,12 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
+      - name: Install the locked tools
+        run: npm ci --ignore-scripts
       - name: Unit tests
         run: npm test
       - name: Changelog has notes for this version
@@ -45,17 +43,45 @@ jobs:
       - name: Zip builds
         run: npm run release:build
       - name: Lint the Firefox build
-        run: npx --yes web-ext@8 lint --source-dir dist/firefox
+        run: npx --no-install web-ext lint --source-dir dist/firefox
+
+  browser:
+    # Real Chrome, Chromium and Firefox, two suites at a time in each half.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suites:
+          - browser editor features typing typing-editors tools
+          - markdown ocr extension sites firefox firefox-extension
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Install the locked tools
+        run: npm ci --ignore-scripts
+      - name: Install browsers
+        run: npx --no-install playwright install --with-deps chromium firefox
+      - name: Browser suites
+        env:
+          TEST_JOBS: 2
+        run: |
+          google-chrome --version && firefox --version # Both come with the runner.
+          npm run test:browser -- ${{ matrix.suites }}
 
   release:
-    needs: check
+    needs: [check, browser]
     # Publish only from main (pushes and manual runs), never from pull requests.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
 
@@ -74,6 +100,10 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Install the locked tools
+        if: steps.check.outputs.exists == 'false'
+        run: npm ci --ignore-scripts
 
       - name: Build zip and notes
         if: steps.check.outputs.exists == 'false'
@@ -97,7 +127,7 @@ jobs:
           # Wait up to an hour: a version can be submitted to Mozilla only once, so
           # if this gives up early the signed .xpi has to be added by hand (see the
           # last step).
-          npx --yes web-ext@8 sign --channel unlisted \
+          npx --no-install web-ext sign --channel unlisted \
             --approval-timeout 3600000 \
             --amo-metadata scripts/amo-metadata.json \
             --source-dir "${{ steps.build.outputs.firefox_dir }}" \

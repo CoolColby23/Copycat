@@ -136,7 +136,12 @@ const DIALOG = `<!doctype html><title>Dialog</title><style>body{font:20px Arial}
     // 7. Read area on a page magnified by pinching.
     await open('/zoom');
     const cdp = await context.newCDPSession(page);
-    await cdp.send('Input.synthesizePinchGesture', { x: 640, y: 390, scaleFactor: 2.5, gestureSourceType: 'touch' });
+    // Linux has no touch screen to pinch, so fall back to a touchpad. The page
+    // hears about the new scale a little after the gesture ends.
+    for (const gestureSourceType of ['touch', 'mouse']) {
+      await cdp.send('Input.synthesizePinchGesture', { x: 640, y: 390, scaleFactor: 2.5, gestureSourceType });
+      if (await page.waitForFunction(() => visualViewport.scale > 1.5, null, { timeout: 3000 }).then(() => true, () => false)) break;
+    }
     const view = await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop }));
     assert.ok(view.scale > 1.5, `pinched to ${view.scale}`);
     await tell('start-area');

@@ -28,7 +28,7 @@ const event = () => ({listeners:[],addListener(fn){this.listeners.push(fn);},fir
   let stored={};
   chrome.storage={local:{get:async()=>JSON.parse(JSON.stringify(stored)),set:async c=>Object.assign(stored,c)}};
   chrome.runtime.onConnect=event();
-  const context=vm.createContext({chrome,URL,Date:Clock,setInterval,clearInterval,setTimeout(fn,ms){return setTimeout(()=>{clock+=ms;fn();},1);}});
+  const context=vm.createContext({chrome,URL,Date:Clock,setInterval:(...a)=>setInterval(...a).unref(),clearInterval,clearTimeout,setTimeout(fn,ms){return ms>60000?setTimeout(fn,ms).unref():setTimeout(()=>{clock+=ms;fn();},1);}});
   context.importScripts=file=>vm.runInContext(fs.readFileSync('extension/'+file,'utf8'),context);
   vm.runInContext(fs.readFileSync('extension/background.js','utf8'),context);
   const message=msg=>new Promise(resolve=>chrome.runtime.onMessage.listeners[0](msg,{id:'test',url:'chrome-extension://test/popup.html'},resolve));

@@ -74,13 +74,14 @@
     }
     return result;
   }
+  // A rule that only turns Copycat on or off is stored as that one switch.
+  const packRule = rule => Object.keys(rule).length === 1 && 'enabled' in rule ? rule.enabled : rule;
   function setRule(settings, host, key, value) {
     const sites = { ...settings.sites };
     const rule = { ...asRule(sites[host]) };
     if (value === undefined) delete rule[key]; else rule[key] = value;
-    const keys = Object.keys(rule);
-    if (!keys.length) delete sites[host];
-    else sites[host] = keys.length === 1 && keys[0] === 'enabled' ? rule.enabled : rule;
+    if (!Object.keys(rule).length) delete sites[host];
+    else sites[host] = packRule(rule);
     return sites;
   }
   // What a site would get for `key` without its own rule: a parent domain's
@@ -129,7 +130,26 @@
     }
     if (Object.keys(shard).length) items[`sites${count++}`] = shard;
     items.shards = count;
+    // Lets a reader notice a shard from another version of the list. Kept inside
+    // prefs, which 3.0.0 ignores and drops when it writes, so its copies count
+    // as unmarked instead of mismatched.
+    items.prefs.sums = Array.from({ length: count }, (_, i) => shardSum(items[`sites${i}`]));
     return items;
+  }
+  // Independent of key order, which browsers' sync storage doesn't keep.
+  function shardSum(shard) {
+    const { sites } = normalize({ version: 2, sites: shard });
+    let hash = 0x811c9dc5;
+    for (const character of JSON.stringify(Object.keys(sites).sort().map(host => [host, sites[host]]))) {
+      hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
+    }
+    return hash.toString(36);
+  }
+  // True when every item is there but the shards don't belong together.
+  function syncMixed(items) {
+    const sums = items?.prefs?.sums;
+    if (!Array.isArray(sums) || syncIncomplete(items)) return false;
+    return sums.length !== items.shards || sums.some((sum, i) => sum !== shardSum(items[`sites${i}`]));
   }
   // Items can arrive from the account a few at a time. True while the rule list
   // is missing some of its shards, so nobody mistakes it for a shorter list.
@@ -153,14 +173,21 @@
     return synced;
   }
   // Combines two synced copies that both moved on from `base`: this device's own
-  // edits win, and everything it didn't touch follows the account.
+  // edits win, and everything it didn't touch follows the account. Each switch
+  // of a site rule and each typing setting counts on its own.
   function mergeSync(base, local, remote) {
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    const merged = { version: 2, sites: {} };
-    for (const key of SYNCED) merged[key] = same(local[key], base[key]) ? remote[key] : local[key];
+    const pick = (key, b, l, r) => l[key] === b[key] ? r[key] : l[key];
+    const merged = { version: 2, sites: {}, typing: {} };
+    for (const key of SYNCED) if (key !== 'typing') merged[key] = pick(key, base, local, remote);
+    for (const key of Object.keys(DEFAULTS.typing)) merged.typing[key] = pick(key, base.typing, local.typing, remote.typing);
     for (const host of new Set([...Object.keys(remote.sites), ...Object.keys(local.sites)])) {
-      const rule = (same(local.sites[host], base.sites[host]) ? remote : local).sites[host];
-      if (rule !== undefined) merged.sites[host] = rule;
+      const [b, l, r] = [base, local, remote].map(side => asRule(side.sites[host]));
+      const rule = {};
+      for (const key of ['enabled', ...FEATURES]) {
+        const value = pick(key, b, l, r);
+        if (value !== undefined) rule[key] = value;
+      }
+      if (Object.keys(rule).length) merged.sites[host] = packRule(rule);
     }
     return fromSync(toSync(merged));
   }
@@ -193,5 +220,5 @@
       return '';
     } catch { return FIREFOX ? SHORTCUTS_HELP : CHROME_SHORTCUTS_HELP; }
   }
-  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncIncomplete, mergeSync, syncBytes, lineage, effective, inherited, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
+  globalThis.CopycatSettings = Object.freeze({ DEFAULTS, FEATURES, SPEEDS, SYNCED, FIREFOX, normalize, toSync, fromSync, syncIncomplete, syncMixed, mergeSync, syncBytes, lineage, effective, inherited, setRule, supportedUrl, compareVersions, speedLabel, estimate, applyTheme, applyBrowser, openShortcuts });
 })();

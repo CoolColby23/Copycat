@@ -55,6 +55,7 @@ select{font:inherit;font-size:11px;font-weight:600;color:var(--ink);background:v
 .typing-buttons button:first-child:not(:disabled):hover{background:var(--cc-accent-hover)}
 .typing-buttons button:last-child{flex:1}
 #type-status{font-size:11px;color:var(--muted);margin:10px 0 0}
+#type-restore{margin-top:6px}
 .error{color:var(--cc-danger);font-size:12px}.error:empty{display:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 footer{display:flex;align-items:center;padding:12px 24px;border-top:1px solid var(--line);font:10px var(--cc-font-mono);color:var(--muted)}

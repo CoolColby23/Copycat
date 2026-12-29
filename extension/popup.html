@@ -32,10 +32,12 @@
   <label for="type-text" class="sr-only">Text to type</label>
   <textarea id="type-text" maxlength="20000" rows="4" placeholder="Put your text here…"></textarea>
   <p class="meta" id="type-meta">0 characters</p>
-  <div class="snippets" id="snippets-box" hidden><div class="snippet-head"><span class="eyebrow">SNIPPETS · THIS SESSION</span><button id="snippet-save" class="link" title="Kept in memory until the browser closes" disabled>Save current text</button></div><ul id="snippets"></ul></div>
-  <div class="progress" id="progress" hidden><div id="progress-bar"></div></div>
+  <div class="snippets" id="snippets-box" hidden><div class="snippet-head"><span class="eyebrow" id="snippets-title" tabindex="-1">SNIPPETS · THIS SESSION</span><button id="snippet-save" class="link" title="Kept in memory until the browser closes" disabled>Save current text</button></div><ul id="snippets"></ul></div>
+  <div class="progress" id="progress" role="progressbar" aria-label="Typing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div id="progress-bar"></div></div>
   <div class="typing-buttons"><button id="type-start" disabled>Start</button><button id="type-stop" disabled>Stop</button></div>
-  <p id="type-status" role="status">Start, then click the destination field. Escape or Cmd/Ctrl+Shift+Y stops.</p>
+  <p id="type-status">Start, then click the destination field. Escape or Cmd/Ctrl+Shift+Y stops.</p>
+  <p id="type-live" class="sr-only" role="status"></p>
+  <button id="type-restore" class="link" title="Kept in memory for a few minutes" hidden>Put the text back</button>
 </section>
 <p class="error" id="error" role="alert"></p>
 </main>

@@ -20,7 +20,7 @@ const aceHtml = `<!doctype html><title>Ace</title><div id="ace" style="width:800
   <script>window.editor=ace.edit('ace');editor.session.setUseWorker(false);editor.session.setMode('ace/mode/javascript');</script>`;
 
 (async () => {
-  const server = await serve(PORT, { '/restricted': fs.readFileSync('tests/restricted.html', 'utf8'), '/': plain, '/cm5': pages.cm5(false), '/cm6': pages.cm6(false), '/ace': aceHtml, '/ace/mode-javascript.js': '' });
+  const server = await serve(PORT, { '/restricted': fs.readFileSync('tests/restricted.html', 'utf8'), '/': plain, '/cm5': pages.cm5(false), '/cm6': pages.cm6(false), '/monaco': pages.monaco(false), '/ace': aceHtml, '/ace/mode-javascript.js': '' });
   const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
@@ -59,7 +59,7 @@ const aceHtml = `<!doctype html><title>Ace</title><div id="ace" style="width:800
       commands: { onCommand: event() }
       // No chrome.debugger: this is the Firefox path.
     };
-    const context = vm.createContext({ chrome, URL, setTimeout, setInterval, clearInterval, console });
+    const context = vm.createContext({ chrome, URL, setTimeout: (fn, ms) => ms > 60000 ? setTimeout(fn, ms).unref() : setTimeout(fn, ms), clearTimeout, setInterval: (...a) => setInterval(...a).unref(), clearInterval, console });
     vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), context);
     vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
     const message = msg => new Promise(resolve => chrome.runtime.onMessage.listeners[0](msg, { id: 'test', url: 'moz-extension://test/popup.html' }, resolve));
@@ -152,6 +152,19 @@ const aceHtml = `<!doctype html><title>Ace</title><div id="ace" style="width:800
     assert.equal(await page.evaluate(() => window.editor.getValue()), code);
     await page.evaluate(() => window.editor.undo());
     assert.equal(await page.evaluate(() => window.editor.getValue()).then(v => v.length < code.length), true, 'typing is undoable');
+
+    // Monaco bundled without its global API (the usual ESM build): there is no
+    // API to use, so the text goes in as ordinary typing instead of failing.
+    await page.goto(`http://localhost:${PORT}/monaco`);
+    await page.waitForFunction(() => window.ed, null, { timeout: 20000 });
+    await page.evaluate(() => { ed.focus(); });
+    done = await type(code);
+    assert.equal(done.state, 'done', done.message);
+    assert.equal(await page.evaluate(() => ed.getValue()), code, 'exact through the global API');
+    await page.evaluate(() => { ed.setValue(''); delete window.monaco; ed.focus(); });
+    done = await type('const ready = 1;');
+    assert.equal(done.state, 'done', done.message);
+    assert.equal(await page.evaluate(() => ed.getValue()), 'const ready = 1;');
 
     console.log('Firefox passed: unblocked clipboard events and selection CSS; typing into textarea (Unicode, trusted input), single-line input, contenteditable, same-origin frame, password refusal, focus-change stop, exact mode in CodeMirror 6, CodeMirror 5 and Ace.');
   } finally {

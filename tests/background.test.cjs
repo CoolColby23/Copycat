@@ -23,7 +23,7 @@ function account() {
   }};
 }
 function load(stored = {}, {firefox = false, sync = null, holdPushes = false} = {}) {
-  const calls = {menus: [], created: [], messages: [], icons: [], updates: []};
+  const calls = {menus: [], created: [], messages: [], icons: [], updates: [], awake: new Set()};
   const onChanged = event();
   const local = {
     get: async () => JSON.parse(JSON.stringify(stored)),
@@ -44,8 +44,11 @@ function load(stored = {}, {firefox = false, sync = null, holdPushes = false} = 
   if (sync) sync.devices.push(chrome);
   // Sync waits 1.5 s after an edit before pushing; tests shorten that.
   // holdPushes keeps a scheduled push waiting, as during the real pause.
-  const timer = holdPushes ? () => 1 : sync ? (fn, ms) => setTimeout(fn, Math.min(ms, 20)) : setTimeout;
-  const context = vm.createContext({chrome, URL, setTimeout: timer, clearTimeout, setInterval, clearInterval, fetch: (...a) => calls.fetch(...a)});
+  const timer = holdPushes ? () => 1 : sync ? (fn, ms) => setTimeout(fn, Math.min(ms, 20)) : (fn, ms) => ms > 60000 ? setTimeout(fn, ms).unref() : setTimeout(fn, ms);
+  // Which keep-alive timers are running.
+  const every = (...a) => { const timer = setInterval(...a).unref(); calls.awake.add(timer); return timer; };
+  const stopEvery = timer => { calls.awake.delete(timer); clearInterval(timer); };
+  const context = vm.createContext({chrome, URL, setTimeout: timer, clearTimeout, setInterval: every, clearInterval: stopEvery, fetch: (...a) => calls.fetch(...a)});
   calls.fetch = async () => { throw Error('offline'); };
   context.importScripts = file => vm.runInContext(fs.readFileSync(`extension/${file}`, 'utf8'), context);
   vm.runInContext(fs.readFileSync('extension/background.js', 'utf8'), context);
@@ -152,6 +155,19 @@ test('update checks: off by default, daily when on, manual on request, no cookie
   info = await ask(true);
   assert.match(info.error, /reach/);
   assert.equal(info.latest, '2.1.0', 'keeps the last known version');
+  // A failure, such as starting up offline, is retried within the hour, not the day.
+  stored.updates = true;
+  const offline = stored.updateInfo;
+  assert.ok(offline.checkedAt <= offline.triedAt, 'the last answer keeps its own time');
+  calls.fetch = async () => ({ok: true, status: 200, json: async () => ({tag_name: 'v2.4.0'})});
+  assert.equal((await ask(false)).latest, '2.1.0', 'not again right away');
+  offline.triedAt -= 61 * 60 * 1000;
+  info = await ask(false);
+  assert.equal(info.latest, '2.4.0');
+  assert.equal(info.error, undefined);
+  // Failures saved by 3.0.0 have no time of their own.
+  stored.updateInfo = {checkedAt: Date.now() - 2 * 60 * 60 * 1000, error: 'offline', latest: '2.1.0'};
+  assert.equal((await ask(false)).latest, '2.4.0');
 });
 test('version comparison is numeric', () => {
   const {compareVersions} = (() => { const c = vm.createContext({}); vm.runInContext(fs.readFileSync('extension/settings.js', 'utf8'), c); return c.CopycatSettings; })();
@@ -489,4 +505,126 @@ test('the notes for Mozilla reviewers name the bundled library versions', () => 
     const at = line.lastIndexOf('@');
     assert.ok(notes.includes(`${line.slice(0, at)} ${line.slice(at + 1)}`), line);
   }
+});
+
+test('a pending edit waits for an account that is still arriving, then joins it', async () => {
+  const S = model();
+  for (const drop of ['sites0', 'shards', 'prefs']) {
+    const cloud = account();
+    const start = {version: 2, sync: true, sites: {'old.com': true}};
+    Object.assign(cloud.data, copy(S.toSync({version: 2, theme: 'dark', sites: {'old.com': true, 'theirs.com': true}})));
+    const late = {[drop]: cloud.data[drop]};
+    delete cloud.data[drop];
+    const {chrome, stored} = load({...start, syncBase: copy(S.fromSync(S.toSync(start)))}, {sync: cloud});
+    await chrome.storage.local.set({sites: {'old.com': true, 'mine.com': false}});
+    await settle(150);
+    assert.equal(cloud.writes, 0, drop);
+    assert.equal(stored.syncPending, true);
+    assert.match(stored.syncInfo.error, /still arriving/);
+    assert.match((await syncNow(chrome)).error, /still arriving/);
+    assert.equal(cloud.writes, 0, `${drop}: Sync now waits too`);
+    await cloud.area().set(late);
+    await settle(150);
+    assert.deepEqual(copy(S.fromSync(cloud.data)).sites, {'mine.com': false, 'old.com': true, 'theirs.com': true});
+    assert.deepEqual(stored.sites, {'mine.com': false, 'old.com': true, 'theirs.com': true});
+    assert.equal(stored.theme, 'dark');
+    assert.equal(stored.syncPending, undefined);
+    assert.equal(stored.syncInfo.error, undefined);
+  }
+});
+test('a slow push that finishes late does not undo a newer edit', async () => {
+  const cloud = account();
+  const start = {version: 2, sync: true, theme: 'system', sites: {}};
+  Object.assign(cloud.data, copy(model().toSync(start)));
+  const {chrome, stored} = load({...start}, {sync: cloud});
+  await syncNow(chrome);
+  const write = chrome.storage.sync.set;
+  let first = true;
+  chrome.storage.sync.set = async items => { if (first) { first = false; await settle(120); } return write(items); };
+  await chrome.storage.local.set({theme: 'dark'});
+  await settle(50); // The first push is now stuck writing.
+  await chrome.storage.local.set({theme: 'light'});
+  await settle(400);
+  assert.equal(cloud.data.prefs.theme, 'light');
+  assert.equal(stored.theme, 'light');
+  assert.equal(stored.syncPending, undefined);
+});
+test('edits to different switches of one site, or different typing settings, both survive a merge', () => {
+  const S = model();
+  const part = raw => S.fromSync(S.toSync({version: 2, ...raw}));
+  const merge = (base, local, remote) => copy(S.mergeSync(part(base), part(local), part(remote)));
+  assert.deepEqual(merge({}, {sites: {'a.com': {paste: false}}}, {sites: {'a.com': {menu: true}}}).sites, {'a.com': {menu: true, paste: false}});
+  assert.deepEqual(merge({}, {typing: {cps: 45}}, {typing: {countdown: 0}}).typing, {cps: 45, countdown: 0, exact: true});
+  const both = {sites: {'a.com': {menu: true, paste: false}}};
+  assert.deepEqual(merge(both, {sites: {'a.com': {menu: true}}}, {sites: {'a.com': {menu: true, paste: false, copy: false}}}).sites, {'a.com': {copy: false, menu: true}}, 'a switch reset here stays reset');
+  assert.deepEqual(merge(both, both, {sites: {}}).sites, {}, 'a rule removed elsewhere stays removed');
+  assert.deepEqual(merge(both, {sites: {}}, both).sites, {}, 'and so does one removed here');
+  assert.deepEqual(merge({sites: {'a.com': false}}, {sites: {'a.com': true}}, {sites: {'a.com': false}}).sites, {'a.com': true}, 'plain on/off rules keep their short form');
+  assert.deepEqual(merge({sites: {'a.com': false}}, {sites: {'a.com': false}}, {sites: {'a.com': {enabled: false, copy: false}}}).sites, {'a.com': {enabled: false, copy: false}});
+});
+test('rule shards from different versions wait a moment, but never forever', async () => {
+  const S = model();
+  const list = extra => { const sites = {...extra}; for (let i = 0; i < 600; i++) sites[`host-${String(i).padStart(3, '0')}.example.org`] = false; return {version: 2, sites}; };
+  const older = copy(S.toSync(list())), newer = copy(S.toSync(list({'aaa.com': true})));
+  assert.ok(newer.shards > 1);
+  const mixed = {...newer, sites1: older.sites1};
+  assert.equal(S.syncMixed(newer), false);
+  assert.equal(S.syncMixed(mixed), true);
+  // 3.0.0 writes no sums, and browsers may return keys in another order.
+  const {sums, ...legacy} = newer.prefs;
+  assert.equal(S.syncMixed({...mixed, prefs: legacy}), false);
+  const rule = copy(S.toSync({version: 2, sites: {'a.com': {copy: false, menu: true}, 'b.com': true}}));
+  assert.equal(S.syncMixed({...rule, sites0: {'b.com': true, 'a.com': {menu: true, copy: false}}}), false);
+  assert.deepEqual(Object.keys(S.fromSync(newer)), Object.keys(S.fromSync({...newer, prefs: legacy})), 'the sums are not a setting');
+
+  const waiting = account();
+  Object.assign(waiting.data, copy(mixed));
+  const held = load({...copy(list()), sync: true}, {sync: waiting, holdPushes: true});
+  await waiting.area().set({});
+  await settle();
+  assert.equal('aaa.com' in held.stored.sites, false, 'not used yet');
+  await waiting.area().set({sites1: newer.sites1});
+  await settle();
+  assert.equal(held.stored.sites['aaa.com'], true, 'used once it is whole');
+  // Two devices that wrote at once can leave it mixed for good.
+  const stuck = account();
+  Object.assign(stuck.data, copy(mixed));
+  const {stored} = load({...copy(list()), sync: true}, {sync: stuck});
+  await stuck.area().set({});
+  await settle(200);
+  assert.equal(stored.sites['aaa.com'], true);
+});
+test('the background stays awake for the one-minute retry after syncing too often', async () => {
+  const cloud = account();
+  const {chrome, calls, stored} = load({version: 2, sync: true, syncPending: true, sites: {'a.com': false}}, {sync: cloud, holdPushes: true});
+  await settle(5);
+  const write = chrome.storage.sync.set;
+  chrome.storage.sync.set = async () => { throw Error('MAX_WRITE_OPERATIONS_PER_MINUTE exceeded'); };
+  assert.match((await syncNow(chrome)).error, /trying again in a minute/);
+  assert.equal(calls.awake.size, 1);
+  chrome.storage.sync.set = write;
+  await syncNow(chrome);
+  await settle(5);
+  assert.equal(calls.awake.size, 0, 'and may sleep again afterwards');
+  assert.equal(stored.syncPending, undefined);
+});
+test('text of a run that fails is offered back until the next run finishes', async () => {
+  const {chrome} = load({typing: {cps: 0, countdown: 0, exact: true}}, {firefox: true});
+  chrome.tabs.get = async () => ({id: 5, active: true, url: 'https://example.com/'});
+  let field = false;
+  chrome.tabs.sendMessage = async (id, message) => message.type === 'typing-claim' ? (field ? {ok: true, frameId: 0} : null) : {ok: true};
+  const ask = (message, url = 'chrome-extension://ext/popup.html') => new Promise(r => { if (chrome.runtime.onMessage.listeners[0](message, {id: 'ext', url}, r) !== true) setTimeout(() => r(undefined), 5); });
+  const finished = async () => { for (let i = 0; i < 100; i++) { const s = await ask({type: 'typing-status'}); if (!['countdown', 'typing'].includes(s.state)) return s; await settle(5); } };
+  await ask({type: 'typing-start', tabId: 5, text: 'long essay'});
+  let status = await finished();
+  assert.equal(status.state, 'error');
+  assert.equal(status.held, true);
+  assert.equal((await ask({type: 'typing-text'})).text, 'long essay');
+  assert.equal(await ask({type: 'typing-text'}, 'https://example.com/'), undefined, 'never given to a page');
+  field = true;
+  await ask({type: 'typing-start', tabId: 5, text: 'long essay'});
+  status = await finished();
+  assert.equal(status.state, 'done');
+  assert.equal(status.held, false);
+  assert.equal((await ask({type: 'typing-text'})).text, '');
 });

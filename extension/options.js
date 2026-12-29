@@ -17,6 +17,10 @@ function render() {
   $('theme').value = settings.theme;
   $('updates').checked = settings.updates;
   const list = $('rules');
+  // Rebuilding the list would drop keyboard focus from its Remove buttons.
+  const removers = [...list.querySelectorAll('button')];
+  const at = removers.indexOf(document.activeElement);
+  const focused = removers[at]?.dataset.host;
   list.replaceChildren();
   const all = Object.keys(settings.sites).sort((a, b) => a.split('.').reverse().join('.').localeCompare(b.split('.').reverse().join('.')));
   const filter = $('rule-filter').value.trim().toLowerCase();
@@ -38,28 +42,43 @@ function render() {
       item.append(pill);
     }
     const remove = document.createElement('button');
-    remove.className = 'secondary'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove rule for ${host}`);
+    remove.className = 'secondary'; remove.textContent = 'Remove'; remove.dataset.host = host; remove.setAttribute('aria-label', `Remove rule for ${host}`);
     remove.addEventListener('click', () => { const sites = { ...settings.sites }; delete sites[host]; save({ sites }); });
     item.append(remove);
     list.append(item);
   }
   $('no-rules').hidden = all.length > 0;
+  if (at >= 0) {
+    const now = [...list.querySelectorAll('button')];
+    (now.find(button => button.dataset.host === focused) || now[Math.min(at, now.length - 1)] || $('rules-title')).focus();
+  }
+}
+// When something can't be stored, says so and puts the controls back to what is.
+async function stored(work) {
+  try { await work(); $('save-error').textContent = ''; return true; }
+  catch (error) {
+    $('saved').textContent = '';
+    $('save-error').textContent = `Could not save settings: ${error.message}`;
+    render();
+    return false;
+  }
 }
 async function save(changes) {
-  await chrome.storage.local.set({ version: 2, ...changes });
+  if (!await stored(() => chrome.storage.local.set({ version: 2, ...changes }))) return false;
   settings = normalize({ ...settings, ...changes });
   render();
   $('saved').textContent = 'Saved';
   clearTimeout(savedTimer);
   savedTimer = setTimeout(() => { $('saved').textContent = ''; }, 1500);
+  return true;
 }
 for (const key of FEATURES) $(key).addEventListener('change', () => save({ [key]: $(key).checked }));
 $('cps').addEventListener('change', () => save({ typing: { ...settings.typing, cps: Number($('cps').value) } }));
 $('countdown').addEventListener('change', () => save({ typing: { ...settings.typing, countdown: Number($('countdown').value) } }));
 $('exact').addEventListener('change', () => save({ typing: { ...settings.typing, exact: $('exact').checked } }));
 $('snippets').addEventListener('change', async () => {
-  if (!$('snippets').checked) await chrome.storage.session?.remove('snippets');
-  save({ snippets: $('snippets').checked });
+  const snippets = $('snippets').checked;
+  if (await save({ snippets }) && !snippets) await stored(async () => chrome.storage.session?.remove('snippets'));
 });
 $('theme').addEventListener('change', () => save({ theme: $('theme').value }));
 function showUpdate(info) {
@@ -75,8 +94,8 @@ function showUpdate(info) {
   if (info.url) $('update-link').href = info.url;
 }
 $('updates').addEventListener('change', async () => {
-  await save({ updates: $('updates').checked });
-  if ($('updates').checked) showUpdate(await chrome.runtime.sendMessage({ type: 'update-status' }));
+  const updates = $('updates').checked;
+  if (await save({ updates }) && updates) showUpdate(await chrome.runtime.sendMessage({ type: 'update-status' }));
 });
 $('check-now').addEventListener('click', async () => {
   $('check-now').disabled = true;
@@ -98,8 +117,8 @@ function showSync(info) {
 }
 const refreshSync = () => chrome.runtime.sendMessage?.({ type: 'sync-status' })?.then(showSync, () => {});
 $('sync').addEventListener('change', async () => {
-  if ($('sync').checked) await chrome.storage.local.set({ sync: true });
-  else await chrome.storage.local.remove(['sync', 'syncInfo', 'syncPending', 'syncJoining', 'syncBase']);
+  const on = $('sync').checked;
+  if (!await stored(() => on ? chrome.storage.local.set({ sync: true }) : chrome.storage.local.remove(['sync', 'syncInfo', 'syncPending', 'syncJoining', 'syncBase']))) $('sync').checked = !on;
   refreshSync();
 });
 $('sync-now').addEventListener('click', async () => {
@@ -127,13 +146,24 @@ function parseHost(raw) {
   value = value.replace(/\.$/, '');
   return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(value) || /^\[[0-9a-f:]+\]$/.test(value) ? value : null;
 }
-$('add-rule').addEventListener('submit', event => {
+// A rule covers a name and everything under it, which surprises for names that
+// aren't one site. It's still added: "wiki" can be a real address on a network.
+function ruleNote(host) {
+  if (!host.includes('.') && host !== 'localhost' && !host.startsWith('[')) return `Added. This rule covers only the address “${host}” itself, not sites that end in .${host}.`;
+  if (/^(ac|co|com|edu|go|gob|gov|mil|ne|net|or|org)\.[a-z]{2}$/.test(host)) return `Added. This rule covers every site that ends in .${host}. For one site, use its full name, such as example.${host}.`;
+  return '';
+}
+$('add-rule').addEventListener('submit', async event => {
   event.preventDefault();
-  const host = parseHost($('rule-host').value);
+  $('rule-note').hidden = true;
+  const typed = $('rule-host').value;
+  const host = parseHost(typed);
   if (!host) { $('rule-error').textContent = 'Enter a domain such as example.com or a page URL.'; return; }
   $('rule-error').textContent = '';
-  $('rule-host').value = '';
-  save({ sites: setRule(settings, host, 'enabled', $('rule-state').value === 'on') });
+  if (!await save({ sites: setRule(settings, host, 'enabled', $('rule-state').value === 'on') })) return;
+  if ($('rule-host').value === typed) $('rule-host').value = ''; // Not one typed while this saved.
+  $('rule-note').textContent = ruleNote(host);
+  $('rule-note').hidden = !$('rule-note').textContent;
 });
 $('export').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify({ app: 'copycat', ...settings }, null, 2)], { type: 'application/json' });
@@ -143,6 +173,7 @@ $('export').addEventListener('click', () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
+$('import-button').addEventListener('click', () => $('import').click());
 $('import').addEventListener('change', async () => {
   const file = $('import').files[0];
   $('import').value = '';
@@ -157,8 +188,7 @@ $('import').addEventListener('change', async () => {
 });
 $('reset').addEventListener('click', async () => {
   if (!confirm('Reset all Copycat settings and site rules?')) return;
-  await chrome.storage.local.clear();
-  await chrome.storage.session?.remove('snippets');
+  if (!await stored(async () => { await chrome.storage.local.clear(); await chrome.storage.session?.remove('snippets'); })) return;
   await save(normalize(DEFAULTS));
 });
 chrome.storage.onChanged?.addListener((changes, area) => {
