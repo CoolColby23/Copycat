@@ -113,6 +113,14 @@ break and ![a cat](http://md.test/cat.png) and <https://x.test/>
     assert.equal(await md(`<pre>let a;<span ${quiet}>no</span>\n  b</pre>`), '```\nlet a;\n  b\n```');
     assert.equal(await md(`<p id="a">One</p><p ${quiet}>no</p><p>Two <span ${quiet}>no</span><b>bold</b></p><p id="b">Three</p>`, ['#a', '#b']), 'One\n\nTwo **bold**\n\nThree');
     assert.equal(await md(`<ol><li>x</li><li ${quiet}>no</li><li id="a">two</li><li id="b">three</li></ol>`, ['#a', '#b']), '2. two\n3. three');
+    // Invisible ones leave their text out but keep their column or number.
+    const faint = 'style="visibility:hidden"';
+    const grid = `<table><tr><th id="a">Name</th><th>Value</th></tr><tr><td ${faint}>no</td><td id="b">42</td></tr></table>`;
+    for (const select of [null, ['#a', '#b']]) assert.equal(await md(grid, select), '| Name | Value |\n| --- | --- |\n|  | 42 |'.replace('|  |', '| |'));
+    const steps = `<ol start="4"><li>x</li><li ${faint}>no</li><li id="a">two</li><li id="b">three</li></ol>`;
+    assert.equal(await md(steps, ['#a', '#b']), '6. two\n7. three');
+    assert.equal(await md(steps), '4. x\n6. two\n7. three');
+    assert.equal(await md(`<p id="a">One</p><p ${faint}>no <b style="visibility:visible">yes</b></p><p id="b">Two</p>`, ['#a', '#b']), 'One\n\n**yes**\n\nTwo');
     // Text that looks like markup stays text; ordinary < and & stay as they are.
     assert.equal(await md('<p>Use &lt;em&gt; and &amp;copy; but a &lt; b, R&amp;D</p>'), 'Use \\<em> and \\&copy; but a < b, R&D');
     assert.equal(await md('<p><code>&lt;em&gt; &amp;amp;</code></p>'), '`<em> &amp;`');

@@ -252,8 +252,10 @@ $('type-start').addEventListener('click', async () => {
 // typed here since.
 $('type-restore').addEventListener('click', async () => {
   let text;
+  $('type-restore').disabled = true; // A second click would add the text twice.
   try { text = (await chrome.runtime.sendMessage({ type: 'typing-text' }))?.text; }
   catch { $('type-status').textContent = $('type-live').textContent = 'Could not restore the text. Try again.'; return; }
+  finally { $('type-restore').disabled = false; }
   $('type-restore').hidden = true;
   if (!text) return;
   const draft = $('type-text').value;

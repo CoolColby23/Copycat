@@ -34,8 +34,11 @@
   // Copied fragments aren't in the page, so only live nodes have a computed style.
   // Something inside an invisible element can still be made visible.
   const invisible = node => node.isConnected && getComputedStyle(node).visibility !== 'visible';
-  const hidden = node => node.hidden || node.getAttribute?.('aria-hidden') === 'true' || (node.isConnected && getComputedStyle(node).display === 'none')
-    || (invisible(node) && [...node.querySelectorAll('*')].every(invisible));
+  const gone = node => node.hidden || node.getAttribute?.('aria-hidden') === 'true' || (node.isConnected && getComputedStyle(node).display === 'none');
+  // Invisible cells and list items still take up a column or a number, so copies
+  // of them stay in a selection, empty.
+  const blanks = new WeakSet();
+  const hidden = node => gone(node) || blanks.has(node) || (invisible(node) && [...node.querySelectorAll('*')].every(invisible));
   // Text of code, whose spacing must stay, without the parts that are hidden.
   const codeText = node => [...node.childNodes].map(child => (child.nodeType === 3 ? (invisible(node) ? '' : child.data) : child.nodeType === 1 && !hidden(child) ? codeText(child) : '')).join('');
   // Parsed, because browsers accept "JavaScript:" and "java\nscript:" too.
@@ -63,7 +66,8 @@
     let number = Number(node.getAttribute('start')) || 1;
     const items = [];
     for (const child of node.children) {
-      if (child.tagName !== 'LI' || hidden(child)) continue;
+      if (child.tagName !== 'LI' || gone(child)) continue;
+      if (hidden(child)) { number++; continue; }
       const box = child.querySelector(':scope > input[type="checkbox"]');
       let marker = ordered ? `${number++}.` : '-';
       if (box) marker += box.checked ? ' [x]' : ' [ ]';
@@ -82,8 +86,8 @@
     const shown = part => { for (; part !== rows[0]; part = part.parentElement) if (hidden(part)) return false; return true; };
     if (rows.length === 1 && [...rows[0].querySelectorAll('pre')].some(shown)) return [...rows[0].children].filter(cell => !hidden(cell)).map(cell => `\n\n${block(cell, state)}\n\n`).join('');
     const cells = rows.map(row => [...row.children]
-      .filter(cell => /^T[HD]$/.test(cell.tagName) && !hidden(cell))
-      .map(cell => inline(cell, { ...state, cell: true }).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
+      .filter(cell => /^T[HD]$/.test(cell.tagName) && !gone(cell))
+      .map(cell => hidden(cell) ? '' : inline(cell, { ...state, cell: true }).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
     const width = Math.max(...cells.map(row => row.length));
     const line = row => `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`;
     const [head, ...body] = cells;
@@ -188,7 +192,7 @@
       if (element.tagName === 'OL') {
         // Keep the numbers: count the items before the first selected one.
         const range = getSelection()?.rangeCount ? getSelection().getRangeAt(0) : null;
-        const before = range ? [...element.children].filter(item => item.tagName === 'LI' && !hidden(item) && range.comparePoint(item, item.childNodes.length) < 0).length : 0;
+        const before = range ? [...element.children].filter(item => item.tagName === 'LI' && !gone(item) && range.comparePoint(item, item.childNodes.length) < 0).length : 0;
         copy.setAttribute('start', (Number(element.getAttribute('start')) || 1) + before);
       }
       copy.append(root);
@@ -220,6 +224,7 @@
     const copy = (node, into) => {
       if (!range.intersectsNode(node)) return;
       if (node.nodeType === 3) {
+        if (node.parentElement && invisible(node.parentElement)) return;
         const start = node === range.startContainer ? range.startOffset : 0;
         const end = node === range.endContainer ? range.endOffset : node.length;
         into.append(node.data.slice(start, end));
@@ -227,6 +232,10 @@
         const shell = node.cloneNode(false);
         into.append(shell);
         for (const child of node.childNodes) copy(child, shell);
+      } else if (node.nodeType === 1 && !gone(node) && /^(LI|T[HD])$/.test(node.tagName)) {
+        const shell = node.cloneNode(false);
+        blanks.add(shell);
+        into.append(shell);
       }
     };
     const common = range.commonAncestorContainer;
