@@ -24,7 +24,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
             connect: () => ({ onMessage: { addListener() {} } })
           },
           tabs: {
-            query: async () => [{ id: 1, url: 'https://quiz.example.edu/unit-4' }],
+            query: async () => [{ id: 1, url: 'https://recipes.example.com/pancakes' }],
             sendMessage: async () => ({
               ready: true,
               stats: { copy: 3, select: 12, menu: 2, paste: 1, editor: 0, autofill: 0 },
@@ -47,7 +47,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
       });
       await page.goto('http://popup.local/popup.html');
       await page.locator('#details:not([hidden])').waitFor();
-      await page.locator('#type-text').fill('The mitochondria is the powerhouse of the cell.');
+      await page.locator('#type-text').fill('Whisk the eggs and milk, then fold in the flour.');
       await page.locator('#type-text').dispatchEvent('input');
       await page.locator('#type-text').blur();
       // Show the whole popup in one image instead of Chrome's 600px scroll area.
