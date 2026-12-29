@@ -1,6 +1,20 @@
+<img src="website/assets/copycat-mark.svg" alt="" width="72">
+
 # Copycat
 
-A local-first browser extension for Chrome and Firefox that restores copy, cut, paste, text selection and right-click on websites that block them.
+Some websites turn off copying, pasting, selecting text or right-clicking. Copycat turns them back on, in Chrome and Firefox.
+
+![A recipe site blocks copying its ingredients. Copycat gets switched on for the site, and the list is copied and pasted into a shopping list.](docs/copycat.gif)
+
+**[Website](https://copycat-website-extension.vercel.app)** · **[Download](https://github.com/CoolColby23/Copycat/releases/latest)** · **[Changelog](CHANGELOG.md)**
+
+## What it does
+
+- **Copy, cut, select, paste and right-click** each have their own switch, for every site or just the one you're on.
+- **Copy tools** pick out blocks of text, copy as plain text or Markdown, and read text out of images.
+- **Type into page** types your text for you where pasting won't work. Snippets keep text handy until the browser closes.
+- **Works in code editors**: Ace, CodeMirror and Monaco.
+- **Stays on your device.** No account, analytics or server. Sync and update checks are off until you turn them on.
 
 ## Install in Chrome (Developer mode)
 
@@ -25,26 +39,7 @@ Differences in Firefox:
 - Copy tools fall back to the background page's clipboard access when a page can't write to the clipboard.
 - The add-on ID is set in `scripts/firefox-manifest.cjs`. Don't change it after the first signed release, or Firefox treats Copycat as a different add-on.
 
-## What's new in v3
-
-Firefox support, copying text from images and screen areas (read on your device), Copy as Markdown, plain-text paste, opt-in sync and update checks, and a picker shortcut that collects several blocks. Copycat now has a fixed extension ID: when updating an unpacked Chrome install from v2, **Export** your settings first and **Import** them afterwards. The full list is in [CHANGELOG.md](CHANGELOG.md).
-
-## What's new in v2
-
-- **Customization**: separate switches for copy & cut, text selection, right-click and paste. Set them for every site or only the current one (popup **Everywhere / This site**). Typing speed (5–100 characters/second, or instant), countdown (none, 3, 5 or 10 seconds), theme, and a full settings page (gear icon, or right-click the toolbar icon → Options).
-- **Details**: the popup shows what Copycat shielded on the current page, which code editor it detected, where an inherited site rule comes from, and whether the tab needs a reload. The toolbar icon turns grey on sites where Copycat is off. Typing shows a progress bar and time remaining.
-- **Connections**: paste adapters for CodeMirror 5 and Monaco alongside Ace. Domain rules now cover subdomains: a rule on `example.com` applies to `www.example.com` unless that hostname has its own rule. The popup gets live typing progress from the service worker instead of polling it.
-- **Use**: Alt+Shift+K toggles the current site. Alt+Shift+C starts the text picker (hover or use the arrow keys, then click or press Enter; Shift+click collects several blocks into one copy). Cmd/Ctrl+Enter in the typing box starts a run. The popup shows a character count and an estimated duration. Settings export and import as JSON.
-- **Faster**: typing is paced on a schedule, so the speed you choose is the speed you get. Each step needs one focus round-trip instead of two. At high speeds, characters are sent in batches. Plain keydowns take a fast path in the content script.
-
-- **Copy tools**: right-click **Copy as plain text** removes formatting, zero-width characters and non-breaking spaces. **Copy text from here** copies the text under the cursor, even behind transparent overlays. **Pick text to copy…** (also a popup button) highlights blocks as you hover: click to copy, ↑/↓ to grow or shrink the block, Escape to cancel. When nothing else renders, it falls back to CSS-hidden and pseudo-element text.
-- **More editors**: paste adapters for Ace, CodeMirror 5, CodeMirror 6 and Monaco.
-- **Embedded frames**: typing works in same-origin and cross-origin iframes.
-- **Autofill** (off by default): removes `autocomplete="off"` so Chrome and password managers can fill forms. Turning it off puts the attributes back.
-- **Snippets**: save typing text in the popup and reuse it. Snippets live in `chrome.storage.session` (memory only), clear when Chrome closes, and can be turned off in settings.
-- **Restrictions found**: the popup lists the copy, paste and right-click listeners the page registered, inline handlers, `user-select: none` styles and `autocomplete="off"` fields, alongside what Copycat shielded.
-- **Lighter on pages**: the selection-override stylesheet is only added after a page actually makes text unselectable (checked when you press, drag or select-all). Pages that don't block selection never pay the style-recalculation cost. When it is added, it sits in a CSS cascade layer, so it also beats page `!important` rules.
-- **Welcome page**: opens on install (and once when updating from v1) with setup steps and an explanation of the debugging banner.
+## Upgrading from an older version
 
 Upgrading to version 3 from an earlier one: Chrome treats it as a new extension because of the fixed ID, so use **Export** in the old Copycat's settings before removing it, and **Import** in the new one. Version 1 had no Export, so note its switches and set them again.
 
