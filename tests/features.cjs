@@ -74,6 +74,8 @@ const send = (page, message) => page.evaluate(message => new Promise(resolve => 
     assert.equal(await page.locator('#user').getAttribute('autocomplete'), null);
     assert.equal(await page.locator('form').getAttribute('autocomplete'), null);
     assert.equal(await page.locator('#name').getAttribute('autocomplete'), 'name');
+    // A field taken out of the page gets its setting back.
+    assert.equal(await page.evaluate(async () => { const i = document.createElement('input'); i.setAttribute('autocomplete', 'off'); document.body.append(i); await new Promise(r => setTimeout(r)); const unlocked = !i.hasAttribute('autocomplete'); i.remove(); await new Promise(r => setTimeout(r)); return unlocked && i.getAttribute('autocomplete'); }), 'off');
     await page.evaluate(() => { const i = document.createElement('input'); i.id = 'late'; i.setAttribute('autocomplete', 'off'); document.body.append(i); });
     await page.waitForFunction(() => !document.getElementById('late').hasAttribute('autocomplete'));
     await page.evaluate(() => window.updateCopycat({ autofill: { newValue: false } }, 'local'));

@@ -61,6 +61,14 @@ break and ![a cat](http://md.test/cat.png) and <https://x.test/>
     await page.addScriptTag({ content: fs.readFileSync('extension/markdown.js', 'utf8') });
     const whole = await page.evaluate(() => CopycatMarkdown.fromNode(document.getElementById('doc')));
     assert.equal(whole, expected);
+    // Invisible text stays out, unless something inside it is made visible again.
+    const unseen = await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.innerHTML = '<ul><li>Seen</li><li style="visibility:hidden">Unseen</li><li style="visibility:hidden">No <b style="visibility:visible">but yes</b></li></ul><table><tr><th>Key</th><th>Value</th></tr><tr style="display:none"><td><pre>x</pre></td></tr></table>';
+      document.body.append(box);
+      const text = CopycatMarkdown.fromNode(box); box.remove(); return text;
+    });
+    assert.equal(unseen, '- Seen\n- **but yes**\n\n| Key | Value |\n| --- | --- |');
     // A selection inside a code block keeps the fence.
     const inPre = await page.evaluate(() => {
       const pre = document.getElementById('code');

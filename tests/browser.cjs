@@ -130,6 +130,10 @@ const fs = require('node:fs');
     await popup.locator('#type-restore').click();
     await popup.waitForFunction(()=>document.getElementById('type-text').value==='Typing from the popup.');
     assert.equal(await popup.locator('#type-restore').isVisible(),false);
+    // A draft typed since is kept after the restored text.
+    await popup.evaluate(()=>{document.getElementById('type-text').value='A new draft';document.getElementById('type-restore').hidden=false;document.getElementById('type-restore').click();});
+    await popup.waitForFunction(()=>document.getElementById('type-text').value==='Typing from the popup.\nA new draft');
+    await popup.locator('#type-text').fill('Typing from the popup.');
     // Picker button asks the top frame to start picking, then closes.
     await popup.evaluate(()=>{window.closedByTest=false;});
     await popup.locator('#pick').click();
