@@ -85,11 +85,15 @@
   const EDITORS = '.ace_editor, .monaco-editor, .CodeMirror, .cm-editor, [contenteditable]';
   let seen = [];
   const captures = options => Boolean(typeof options === 'object' ? options?.capture : options);
-  const find = (target, type, listener, capture) => seen.findIndex(item => item.type === type && item.capture === capture && item.target.deref() === target && item.listener.deref() === listener);
+  // Read once, as the browser does, so a page's getters can't answer us and the
+  // browser differently. Primitives and missing options pass through.
+  const once = (options, keys) => options && typeof options === 'object' ? Object.fromEntries(keys.map(key => [key, options[key]])) : options;
+  const find = (target, type, listener, capture) => seen.findIndex(item => item.type === type && item.capture === capture && item.target.deref() === target && item.listener.deref() === listener && !item.signal?.deref()?.aborted);
   const { addEventListener: original, removeEventListener: originalRemove } = EventTarget.prototype;
   const wrapped = {
     addEventListener(type, listener, options) {
       if (WATCHED.has(type) && listener) {
+        options = once(options, ['capture', 'once', 'passive', 'signal']);
         try {
           const target = this ?? window, capture = captures(options);
           if (seen.length >= 500) seen = seen.filter(item => item.target.deref() && item.listener.deref());
@@ -97,15 +101,18 @@
             seen.push({ type, capture, target: new WeakRef(target), listener: new WeakRef(listener), signal: options?.signal && new WeakRef(options.signal) });
           }
         } catch { /* not a WeakRef-able target */ }
+        return Reflect.apply(original, this, [type, listener, options]);
       }
       return Reflect.apply(original, this, arguments);
     },
     removeEventListener(type, listener, options) {
       if (WATCHED.has(type) && listener) {
+        options = once(options, ['capture']);
         try {
           const at = find(this ?? window, type, listener, captures(options));
           if (at >= 0) seen.splice(at, 1);
-        } catch { /* the page's own odd options object */ }
+        } catch { /* not a target we track */ }
+        return Reflect.apply(originalRemove, this, [type, listener, options]);
       }
       return Reflect.apply(originalRemove, this, arguments);
     }

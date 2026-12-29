@@ -74,13 +74,14 @@
     }
     return result;
   }
+  // A rule that only turns Copycat on or off is stored as that one switch.
+  const packRule = rule => Object.keys(rule).length === 1 && 'enabled' in rule ? rule.enabled : rule;
   function setRule(settings, host, key, value) {
     const sites = { ...settings.sites };
     const rule = { ...asRule(sites[host]) };
     if (value === undefined) delete rule[key]; else rule[key] = value;
-    const keys = Object.keys(rule);
-    if (!keys.length) delete sites[host];
-    else sites[host] = keys.length === 1 && keys[0] === 'enabled' ? rule.enabled : rule;
+    if (!Object.keys(rule).length) delete sites[host];
+    else sites[host] = packRule(rule);
     return sites;
   }
   // What a site would get for `key` without its own rule: a parent domain's
@@ -181,10 +182,12 @@
     for (const key of Object.keys(DEFAULTS.typing)) merged.typing[key] = pick(key, base.typing, local.typing, remote.typing);
     for (const host of new Set([...Object.keys(remote.sites), ...Object.keys(local.sites)])) {
       const [b, l, r] = [base, local, remote].map(side => asRule(side.sites[host]));
+      const rule = {};
       for (const key of ['enabled', ...FEATURES]) {
         const value = pick(key, b, l, r);
-        if (value !== undefined) merged.sites = setRule(merged, host, key, value);
+        if (value !== undefined) rule[key] = value;
       }
+      if (Object.keys(rule).length) merged.sites[host] = packRule(rule);
     }
     return fromSync(toSync(merged));
   }

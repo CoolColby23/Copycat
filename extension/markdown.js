@@ -32,9 +32,12 @@
     return `${ticks}${pad}${text}${pad}${ticks}`;
   }
   // Copied fragments aren't in the page, so only live nodes have a computed style.
-  const hidden = node => node.hidden || node.getAttribute?.('aria-hidden') === 'true' || (node.isConnected && getComputedStyle(node).display === 'none');
+  // Something inside an invisible element can still be made visible.
+  const invisible = node => node.isConnected && getComputedStyle(node).visibility !== 'visible';
+  const hidden = node => node.hidden || node.getAttribute?.('aria-hidden') === 'true' || (node.isConnected && getComputedStyle(node).display === 'none')
+    || (invisible(node) && [...node.querySelectorAll('*')].every(invisible));
   // Text of code, whose spacing must stay, without the parts that are hidden.
-  const codeText = node => [...node.childNodes].map(child => (child.nodeType === 3 ? child.data : child.nodeType === 1 && !hidden(child) ? codeText(child) : '')).join('');
+  const codeText = node => [...node.childNodes].map(child => (child.nodeType === 3 ? (invisible(node) ? '' : child.data) : child.nodeType === 1 && !hidden(child) ? codeText(child) : '')).join('');
   // Parsed, because browsers accept "JavaScript:" and "java\nscript:" too.
   const scheme = url => { try { return new URL(url).protocol; } catch { return ''; } };
   const absolute = (node, attribute) => {
@@ -76,7 +79,8 @@
     const rows = [...node.querySelectorAll('tr')].filter(row => row.closest('table') === node && !hidden(row) && !hidden(row.parentElement));
     if (!rows.length) return '';
     // One row around a code block is layout (line numbers beside code), not data.
-    if (rows.length === 1 && node.querySelector('pre')) return [...rows[0].children].filter(cell => !hidden(cell)).map(cell => `\n\n${block(cell, state)}\n\n`).join('');
+    const shown = part => { for (; part !== rows[0]; part = part.parentElement) if (hidden(part)) return false; return true; };
+    if (rows.length === 1 && [...rows[0].querySelectorAll('pre')].some(shown)) return [...rows[0].children].filter(cell => !hidden(cell)).map(cell => `\n\n${block(cell, state)}\n\n`).join('');
     const cells = rows.map(row => [...row.children]
       .filter(cell => /^T[HD]$/.test(cell.tagName) && !hidden(cell))
       .map(cell => inline(cell, { ...state, cell: true }).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
@@ -88,6 +92,7 @@
 
   function render(node, state) {
     if (node.nodeType === 3) {
+      if (node.parentElement && invisible(node.parentElement)) return '';
       if (state.pre) return plain(node.textContent);
       const text = escape(node.textContent.replace(/\s+/g, ' '));
       return node.previousSibling ? text : escapeStart(text);

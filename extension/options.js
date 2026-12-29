@@ -156,11 +156,12 @@ function ruleNote(host) {
 $('add-rule').addEventListener('submit', async event => {
   event.preventDefault();
   $('rule-note').hidden = true;
-  const host = parseHost($('rule-host').value);
+  const typed = $('rule-host').value;
+  const host = parseHost(typed);
   if (!host) { $('rule-error').textContent = 'Enter a domain such as example.com or a page URL.'; return; }
   $('rule-error').textContent = '';
   if (!await save({ sites: setRule(settings, host, 'enabled', $('rule-state').value === 'on') })) return;
-  $('rule-host').value = '';
+  if ($('rule-host').value === typed) $('rule-host').value = ''; // Not one typed while this saved.
   $('rule-note').textContent = ruleNote(host);
   $('rule-note').hidden = !$('rule-note').textContent;
 });

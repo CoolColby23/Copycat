@@ -191,8 +191,12 @@
   function autofill(on) {
     if (on && !observer && document.documentElement) {
       observer = new MutationObserver(records => {
-        // Fields the page took out no longer need restoring.
-        if (records.some(record => record.removedNodes?.length)) for (const element of unlocked) if (!element.isConnected) unlocked.delete(element);
+        // Fields the page took out get their setting back now, in case it puts
+        // them in again after Autofill is turned off.
+        if (records.some(record => record.removedNodes?.length)) for (const element of unlocked) if (!element.isConnected) {
+          if (!element.hasAttribute('autocomplete')) element.setAttribute('autocomplete', 'off');
+          unlocked.delete(element);
+        }
         for (const record of records) {
           if (record.type === 'attributes') unlock(record.target);
           else for (const node of record.addedNodes) unlock(node);
@@ -474,7 +478,7 @@
     const childrenOf = element => [...(element.shadowRoot || element).children];
     const pickable = element => {
       const rect = element.getBoundingClientRect();
-      return element !== picker.host && rect.width > 0 && rect.height > 0 && !element.matches('script, style, template');
+      return element !== picker.host && rect.width > 0 && rect.height > 0 && !element.matches('script, style, template') && getComputedStyle(element).visibility === 'visible';
     };
     const beside = (element, step) => {
       for (let from = element; from && from !== document.body && from !== document.documentElement; from = parentOf(from)) {

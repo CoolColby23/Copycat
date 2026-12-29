@@ -120,6 +120,8 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR
     await page.keyboard.press('Enter'); // Nothing chosen yet.
     for (const key of ['ArrowRight', 'ArrowRight', 'ArrowUp', 'Shift+ArrowRight', 'Shift+ArrowUp']) await page.keyboard.press(key);
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))); // Faked: ignored.
+    assert.equal(await page.evaluate(() => [...document.documentElement.children].some(e => e.style.cursor === 'crosshair')), true, 'a faked Enter leaves the selector open');
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))));
     assert.equal(await page.evaluate(() => window.__sent.filter(m => m.type === 'ocr-area').length), 2);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.__sent.filter(m => m.type === 'ocr-area').length === 3);

@@ -251,12 +251,15 @@ $('type-start').addEventListener('click', async () => {
 // Puts back the text of a run that failed or was stopped, ahead of anything
 // typed here since.
 $('type-restore').addEventListener('click', async () => {
-  const { text } = await chrome.runtime.sendMessage({ type: 'typing-text' }).catch(() => null) || {};
+  let text;
+  try { text = (await chrome.runtime.sendMessage({ type: 'typing-text' }))?.text; }
+  catch { $('type-status').textContent = $('type-live').textContent = 'Could not restore the text. Try again.'; return; }
   $('type-restore').hidden = true;
   if (!text) return;
-  $('type-text').value = text;
+  const draft = $('type-text').value;
+  $('type-text').value = draft.trim() ? `${text}\n${draft}` : text;
   updateMeta();
-  $('snippet-save').disabled = !text.trim();
+  $('snippet-save').disabled = !$('type-text').value.trim();
   $('type-text').focus();
 });
 $('type-stop').addEventListener('click', async () => {
